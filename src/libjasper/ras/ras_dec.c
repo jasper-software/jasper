@@ -409,6 +409,17 @@ static int ras_getcmap(jas_stream_t *in, ras_hdr_t *hdr, ras_cmap_t *cmap)
 	case RAS_MT_EQUALRGB:
 		{
 		jas_logwarnf("warning: palettized images not fully supported\n");
+		/*
+		The color map can have at most RAS_CMAP_MAXSIZ (i.e., 256 = 2^8)
+		entries, so the depth of a palettized image can be at most 8.
+		The depth must be checked before computing 2^depth, since the
+		shift would have undefined behavior for a depth of 31 or more.
+		*/
+		if (hdr->depth > 8) {
+			jas_logerrorf("error: depth %d is too large for a palettized "
+			  "image\n", JAS_CAST(int, hdr->depth));
+			return -1;
+		}
 		numcolors = 1 << hdr->depth;
 		if (numcolors > RAS_CMAP_MAXSIZ) {
 			return -1;
