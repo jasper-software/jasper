@@ -1784,7 +1784,10 @@ jas_image_t *jas_image_chclrspc(jas_image_t *image,
 				goto error;
 			}
 		}
-		jas_cmxform_apply(xform, &inpixmap, &outpixmap);
+		if (jas_cmxform_apply(xform, &inpixmap, &outpixmap)) {
+			jas_logerrorf("color transform failed\n");
+			goto error;
+		}
 		for (unsigned j = 0; j < numoutclrchans; ++j) {
 			k = jas_image_getcmptbytype(outimage, JAS_IMAGE_CT_COLOR(j));
 			if (jas_image_writecmpt2(outimage, k, 0, i, width, 1,
