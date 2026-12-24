@@ -162,8 +162,22 @@ int jpc_enc_enccblks(jpc_enc_t *enc)
 					}
 
 					for (cblk = prc->cblks; cblk != endcblks; ++cblk) {
-						cblk->numimsbs = band->numbps - cblk->numbps;
-						assert(cblk->numimsbs >= 0);
+						if (band->numbps >= 0) {
+							cblk->numimsbs = band->numbps - cblk->numbps;
+							assert(cblk->numimsbs >= 0);
+						} else {
+							/*
+							The band has no magnitude bit planes (i.e., there
+							are no guard bits and the exponent of the step size
+							is zero).  The check for too few guard bits ensures
+							that all of the quantized coefficients of such a
+							band are zero.  So, the code block has no coding
+							passes, and its number of missing most-significant
+							bit planes is never signalled.
+							*/
+							assert(cblk->numbps == 0);
+							cblk->numimsbs = 0;
+						}
 					}
 
 					for (cblk = prc->cblks; cblk != endcblks; ++cblk) {

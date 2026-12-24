@@ -877,8 +877,18 @@ static int jpc_dec_tileinit(jpc_dec_t *dec, jpc_dec_tile_t *tile)
 				  tcomp->numrlvls - 1, rlvlno, band->orient);
 				band->absstepsize = jpc_calcabsstepsize(band->stepsize,
 				  cmpt->prec + band->analgain);
-				band->numbps = ccp->numguardbits +
-				  JPC_QCX_GETEXPN(band->stepsize) - 1;
+				/*
+				The number of magnitude bit planes (i.e., the number of guard
+				bits plus the exponent of the step size minus one) is negative
+				if there are no guard bits and the exponent is zero.  This is
+				valid, and means that the band has no magnitude bit planes
+				(which, for decoding purposes, is the same as zero magnitude
+				bit planes).  The calculation must be done with signed
+				arithmetic to avoid wraparound.
+				*/
+				const int numbps = JAS_CAST(int, ccp->numguardbits) +
+				  JAS_CAST(int, JPC_QCX_GETEXPN(band->stepsize)) - 1;
+				band->numbps = (numbps < 0) ? 0 : numbps;
 				band->roishift = (ccp->roishift + band->numbps >= JPC_PREC) ?
 				  (JPC_PREC - 1 - band->numbps) : ccp->roishift;
 				band->data = 0;
