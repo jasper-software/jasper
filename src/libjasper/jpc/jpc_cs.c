@@ -1166,7 +1166,14 @@ static int jpc_ppm_getparms(jpc_ms_t *ms, jpc_cstate_t *cstate, jas_stream_t *in
 
 	ppm->data = 0;
 
-	if (ms->len < 1) {
+	/*
+	The JPEG-2000 standard requires that Lppm be at least 7 (i.e., the
+	Lppm and Zppm parameters plus at least four bytes of data), even for a
+	marker segment that continues the packet header data from the previous
+	one.  Note that ms->len excludes the two bytes of the Lppm parameter.
+	*/
+	if (ms->len < 5) {
+		jas_logerrorf("Lppm not in permissible range\n");
 		goto error;
 	}
 	if (jpc_getuint8(in, &ppm->ind)) {
@@ -1234,7 +1241,13 @@ static int jpc_ppt_getparms(jpc_ms_t *ms, jpc_cstate_t *cstate, jas_stream_t *in
 
 	ppt->data = 0;
 
-	if (ms->len < 1) {
+	/*
+	The JPEG-2000 standard requires that Lppt be at least 4 (i.e., the
+	Lppt and Zppt parameters plus at least one byte of data).  Note that
+	ms->len excludes the two bytes of the Lppt parameter.
+	*/
+	if (ms->len < 2) {
+		jas_logerrorf("Lppt not in permissible range\n");
 		goto error;
 	}
 	if (jpc_getuint8(in, &ppt->ind)) {

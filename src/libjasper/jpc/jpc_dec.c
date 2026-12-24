@@ -2559,6 +2559,14 @@ static jpc_streamlist_t *jpc_ppmstabtostreams(jpc_ppxstab_t *tab)
 				ent = tab->ents[entno];
 				dataptr = ent->data;
 				datacnt = ent->len;
+				/*
+				The PPM marker segment parser rejects any segment with
+				fewer than four bytes of data, so an entry can never be
+				empty here.  (If it could, the data pointer would be null,
+				and applying even a zero offset to a null pointer has
+				undefined behavior.)
+				*/
+				assert(datacnt > 0);
 			}
 			const size_t n = JAS_MIN(tpcnt, datacnt);
 			if (jas_stream_write(stream, dataptr, n) != n) {
