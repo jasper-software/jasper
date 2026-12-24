@@ -127,6 +127,7 @@ jas_matrix_t *jas_matrix_create(jas_matind_t numrows, jas_matind_t numcols)
 	matrix->maxrows_ = numrows;
 	matrix->data_ = 0;
 	matrix->datasize_ = size;
+	matrix->emptyrow_ = 0;
 
 	if (matrix->maxrows_ > 0) {
 		if (!(matrix->rows_ = jas_alloc2(matrix->maxrows_,
@@ -143,8 +144,16 @@ jas_matrix_t *jas_matrix_create(jas_matind_t numrows, jas_matind_t numcols)
 		memset(matrix->data_, 0, matrix->datasize_ * sizeof(jas_seqent_t));
 	}
 
+	/*
+	If the matrix has rows but no columns, there is no data buffer (i.e.,
+	the data pointer is null).  In this case, the row pointers refer to
+	the placeholder element in the matrix object, since computing them
+	from the null data pointer (even with an offset of zero) would have
+	undefined behavior.
+	*/
 	for (i = 0; i < numrows; ++i) {
-		matrix->rows_[i] = &matrix->data_[i * matrix->numcols_];
+		matrix->rows_[i] = matrix->data_ ?
+		  &matrix->data_[i * matrix->numcols_] : &matrix->emptyrow_;
 	}
 
 	matrix->xstart_ = 0;
@@ -386,8 +395,10 @@ int jas_matrix_resize(jas_matrix_t *matrix, jas_matind_t numrows,
 	matrix->numrows_ = numrows;
 	matrix->numcols_ = numcols;
 
+	/* See the comment in jas_matrix_create. */
 	for (i = 0; i < numrows; ++i) {
-		matrix->rows_[i] = &matrix->data_[numcols * i];
+		matrix->rows_[i] = matrix->data_ ?
+		  &matrix->data_[numcols * i] : &matrix->emptyrow_;
 	}
 
 	return 0;

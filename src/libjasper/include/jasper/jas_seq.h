@@ -113,6 +113,27 @@ typedef jas_fix_t jas_matind_t;
 
 /*!
 @brief Matrix type.
+
+@details
+The elements of a matrix are accessed through row pointers (i.e., one
+pointer to the start of each row).
+A matrix may have zero rows or zero columns (or both), in which case it
+has no elements.
+A matrix with a nonzero number of rows but zero columns has no data
+buffer.
+So that its row pointers always refer to valid storage, every matrix
+object contains a placeholder element, which is used as the storage
+referenced by all of the row pointers of such a matrix.
+This placeholder element is never accessed as an element of the matrix
+(since such a matrix has no elements).
+Its purpose is to make operations on the row pointers of such a matrix
+well defined (e.g., computing the address of the start of a row, as
+done by jas_matrix_getref with a column index of zero, or computing the
+difference between row pointers, as done by jas_matrix_rowstep).
+This allows code that processes a matrix row by row to work correctly
+for a matrix with zero columns without special-case handling.
+Otherwise, such code would perform arithmetic on a null pointer, which
+has undefined behavior.
 */
 typedef struct {
 
@@ -148,6 +169,17 @@ typedef struct {
 
 	/* The allocated size of the data array. */
 	int_fast32_t datasize_;
+
+	/*
+	A placeholder element that the row pointers refer to when the matrix
+	has rows but no columns (and therefore no data buffer).  This ensures
+	that the row pointers always refer to valid storage, so that code
+	processing the matrix row by row needs no special-case handling for
+	a matrix with zero columns.  This element is never accessed as an
+	element of the matrix (since such a matrix has no elements).  See the
+	documentation of jas_matrix_t for more details.
+	*/
+	jas_seqent_t emptyrow_;
 
 } jas_matrix_t;
 

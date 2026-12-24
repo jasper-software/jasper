@@ -17,7 +17,7 @@ set(JAS_VERSION_PATCH 9)
 # The shared library versioning information.
 # Guidelines on how to change this information can be found below.
 # The shared library version was set to 7.0.0 for JasPer version 4.0.0.
-set(JAS_SO_VERSION 7)
+set(JAS_SO_VERSION 8)
 set(JAS_SO_MINOR 0)
 set(JAS_SO_RELEASE 0)
 
