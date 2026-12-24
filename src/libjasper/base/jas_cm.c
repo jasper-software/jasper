@@ -738,11 +738,13 @@ static int jas_cmpxformseq_appendcnvt(jas_cmpxformseq_t *pxformseq,
 		return 0;
 	}
 	/*
-	I think that this function should not be called if the source and
-	destination color spaces are of different types.
-	That is, it is considered a programmer error, not a run-time error.
+	Conversion between different profile connection spaces (e.g., CIE Lab
+	and CIE XYZ) is not supported.  Since the connection space of a profile
+	can come from an ICC profile embedded in an image file, this is a
+	run-time error (not a programmer error).
 	*/
-	abort();
+	jas_logerrorf("error: conversion between different profile connection "
+	  "spaces is not supported\n");
 	return -1;
 }
 
