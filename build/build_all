@@ -138,7 +138,7 @@ set_build_config()
 		command+=(--shared)
 		command+=(--release)
 		command+=(--multithread)
-		command+=(--documentation)
+		command+=("${documentation_option[@]}")
 		command+=(--no-test)
 		command+=(--no-cxx)
 		command+=(--install)
@@ -159,7 +159,7 @@ set_build_config()
 		command+=(--install-dir "$base_dir/install")
 		command+=(--static)
 		command+=(--release)
-		command+=(--documentation)
+		command+=("${documentation_option[@]}")
 		command+=("${test_option[@]}")
 		command+=(--install)
 		if [ "$multithread" -ne 0 ]; then
@@ -184,7 +184,7 @@ set_build_config()
 		command+=(--install-dir "$base_dir/install")
 		command+=(--shared)
 		command+=(--release)
-		command+=(--documentation)
+		command+=("${documentation_option[@]}")
 		command+=("${test_option[@]}")
 		command+=(--install)
 		command+=(--no-use-jas-init)
@@ -213,6 +213,8 @@ usage()
 
 	-X
 	    Disable tests.
+	-D
+	    Disable the building of documentation.
 	-s
 	    Enable strict mode.
 	-w
@@ -234,10 +236,11 @@ strict=1
 command_file=
 enable_test=1
 enable_conformance_test=1
+enable_documentation=1
 requested_tests=()
 hard_fail=0
 
-while getopts hvb:cnd:swC:XYqt:F option; do
+while getopts hvb:cnd:swC:XYDqt:F option; do
 	case "$option" in
 	n)
 		enable=0;;
@@ -266,6 +269,8 @@ while getopts hvb:cnd:swC:XYqt:F option; do
 		strict=1;;
 	X)
 		enable_test=0;;
+	D)
+		enable_documentation=0;;
 	Y)
 		enable_conformance_test=0;;
 	h)
@@ -408,6 +413,11 @@ if [ "$enable_conformance_test" -ne 0 ]; then
 	conformance_tests_option=(--conformance-tests)
 else
 	conformance_tests_option=(--no-conformance-tests)
+fi
+if [ "$enable_documentation" -ne 0 ]; then
+	documentation_option=(--documentation)
+else
+	documentation_option=(--no-documentation)
 fi
 
 ################################################################################
