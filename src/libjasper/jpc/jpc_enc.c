@@ -264,7 +264,12 @@ static uint_fast32_t jpc_abstorelstepsize(jpc_fix_t absdelta, int scaleexpn)
 	uint_fast32_t expn;
 	int n;
 
-	if (absdelta < 0) {
+	/*
+	The step size must be positive.  A step size of zero can result from
+	the fixed-point calculation of the step size (e.g., when the number
+	of resolution levels is large), and cannot be used for quantization.
+	*/
+	if (absdelta <= 0) {
 		return UINT_FAST32_MAX;
 	}
 
@@ -1040,8 +1045,11 @@ static int jpc_enc_encodemainhdr(jpc_enc_t *enc)
 			const uint_fast32_t stepsize =
 			  jpc_abstorelstepsize(absstepsize,
 			  cp->ccps[cmptno].prec + analgain);
-			if (stepsize == UINT_FAST32_MAX)
+			if (stepsize == UINT_FAST32_MAX) {
+				jas_logerrorf("error: quantization step size cannot be "
+				  "represented\n");
 				return -1;
+			}
 			cp->ccps[cmptno].stepsizes[bandno] = stepsize;
 		}
 		cp->ccps[cmptno].numstepsizes = numbands;
@@ -1274,8 +1282,11 @@ assert(jas_image_numcmpts(enc->image) == 3);
 					const uint_fast32_t stepsize = jpc_abstorelstepsize(
 					  band->absstepsize, cp->ccps[cmptno].prec +
 					  band->analgain);
-					if (stepsize == UINT_FAST32_MAX)
+					if (stepsize == UINT_FAST32_MAX) {
+						jas_logerrorf("error: quantization step size cannot "
+						  "be represented\n");
 						return -1;
+					}
 					band->stepsize = stepsize;
 					band->numbps = cp->tccp.numgbits +
 					  JPC_QCX_GETEXPN(band->stepsize) - 1;
