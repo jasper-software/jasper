@@ -574,7 +574,19 @@ static jpc_enc_cp_t *cp_create(const char *optstr, jas_image_t *image)
 			tccp->cblksty |= JPC_COX_PTERM;
 			break;
 		case OPT_NUMGBITS:
-			cp->tccp.numgbits = atoi(jas_tvparser_getval(tvp));
+			{
+				/*
+				Check the value before storing it in the (narrow) numgbits
+				member, so that an out-of-range value cannot wrap around to
+				a value in the valid range.
+				*/
+				const int numgbits = atoi(jas_tvparser_getval(tvp));
+				if (numgbits < 0 || numgbits > 7) {
+					jas_logerrorf("invalid number of guard bits\n");
+					goto error;
+				}
+				cp->tccp.numgbits = numgbits;
+			}
 			break;
 		case OPT_RATE:
 			if (ratestrtosize(jas_tvparser_getval(tvp), cp->rawsize,
@@ -770,8 +782,12 @@ static jpc_enc_cp_t *cp_create(const char *optstr, jas_image_t *image)
 		goto error;
 	}
 
-	/* Ensure that the number of guard bits is valid. */
-	if (cp->tccp.numgbits > 8) {
+	/*
+	Ensure that the number of guard bits is valid.  The number of guard
+	bits is stored in a 3-bit field in the QCD/QCC marker segment, so the
+	valid range is 0 to 7.
+	*/
+	if (cp->tccp.numgbits > 7) {
 		jas_logerrorf("invalid number of guard bits\n");
 		goto error;
 	}
