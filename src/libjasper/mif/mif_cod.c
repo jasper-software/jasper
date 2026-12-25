@@ -158,7 +158,7 @@ jas_image_t *mif_decode(jas_stream_t *in, const char *optstr)
 	jas_seq2d_t *data;
 	int_fast32_t x;
 	int_fast32_t y;
-	int bias;
+	jas_seqent_t bias;
 
 	JAS_LOGDEBUGF(10, "mif_decode(%p, \"%s\")\n", in, (optstr ? optstr : ""));
 
@@ -203,7 +203,7 @@ jas_image_t *mif_decode(jas_stream_t *in, const char *optstr)
 			cmpt->width = jas_image_cmptwidth(tmpimage, 0);
 		}
 		if (!cmpt->height) {
-			cmpt->height = jas_image_cmptwidth(tmpimage, 0);
+			cmpt->height = jas_image_cmptheight(tmpimage, 0);
 		}
 		if (!cmpt->prec) {
 			cmpt->prec = jas_image_cmptprec(tmpimage, 0);
@@ -236,7 +236,7 @@ jas_image_t *mif_decode(jas_stream_t *in, const char *optstr)
 			goto error;
 		}
 		if (cmpt->sgnd) {
-			bias = 1 << (cmpt->prec - 1);
+			bias = JAS_CAST(jas_seqent_t, 1) << (cmpt->prec - 1);
 			for (y = 0; y < cmpt->height; ++y) {
 				for (x = 0; x < cmpt->width; ++x) {
 					*jas_seq2d_getref(data, x, y) -= bias;
@@ -295,7 +295,7 @@ int mif_encode(jas_image_t *image, jas_stream_t *out, const char *optstr)
 	jas_seq2d_t *data;
 	int_fast32_t x;
 	int_fast32_t y;
-	int bias;
+	jas_seqent_t bias;
 
 	JAS_LOGDEBUGF(10, "mif_encode(%p, %p, \"%s\")\n", image, out,
 	  (optstr ? optstr : ""));
@@ -356,7 +356,7 @@ int mif_encode(jas_image_t *image, jas_stream_t *out, const char *optstr)
 				goto error;
 			}
 			if (cmpt->sgnd) {
-				bias = 1 << (cmpt->prec - 1);
+				bias = JAS_CAST(jas_seqent_t, 1) << (cmpt->prec - 1);
 				for (y = 0; y < cmpt->height; ++y) {
 					for (x = 0; x < cmpt->width; ++x) {
 						*jas_seq2d_getref(data, x, y) += bias;
@@ -633,7 +633,15 @@ static int mif_process_cmpt(mif_hdr_t *hdr, char *buf)
 			cmpt->samppery = atoi(jas_tvparser_getval(tvp));
 			break;
 		case MIF_PREC:
-			cmpt->prec = atoi(jas_tvparser_getval(tvp));
+			{
+				const int prec = atoi(jas_tvparser_getval(tvp));
+				if (prec < 1 || prec > 32) {
+					jas_logerrorf("error: invalid component precision %d\n",
+					  prec);
+					goto error;
+				}
+				cmpt->prec = prec;
+			}
 			break;
 		case MIF_SGND:
 			cmpt->sgnd = atoi(jas_tvparser_getval(tvp));
