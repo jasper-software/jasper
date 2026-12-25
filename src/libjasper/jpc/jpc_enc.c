@@ -975,7 +975,6 @@ static int jpc_enc_encodemainhdr(jpc_enc_t *enc)
 	uint_fast16_t rlvlno;
 	uint_fast16_t analgain;
 	jpc_fix_t absstepsize;
-	char buf[1024];
 	jpc_com_t *com;
 
 	cp = enc->cp;
@@ -1029,13 +1028,14 @@ static int jpc_enc_encodemainhdr(jpc_enc_t *enc)
 		jas_logerrorf("cannot create COM marker\n");
 		return -1;
 	}
-	sprintf(buf, "Creator: JasPer Version %s", jas_getversion());
 	com = &enc->mrk->parms.com;
-	com->len = JAS_CAST(uint_fast16_t, strlen(buf));
 	com->regid = JPC_COM_LATIN;
-	if (!(com->data = JAS_CAST(jas_uchar *, jas_strdup(buf)))) {
+	if (!(com->data = JAS_CAST(jas_uchar *, jas_strformat(
+	  "Creator: JasPer Version %s", jas_getversion())))) {
 		return -1;
 	}
+	com->len = JAS_CAST(uint_fast16_t,
+	  strlen(JAS_CAST(const char *, com->data)));
 	if (jpc_putms(enc->out, enc->cstate, enc->mrk)) {
 		jas_logerrorf("cannot write COM marker\n");
 		return -1;

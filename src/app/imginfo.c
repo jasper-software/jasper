@@ -155,7 +155,6 @@ int main(int argc, char **argv)
 	int debug;
 	size_t max_samples;
 	bool max_samples_valid;
-	char optstr[32];
 	char dec_opt_spec[256];
 	int verbose;
 	int special = 0;
@@ -319,15 +318,18 @@ int main(int argc, char **argv)
 		fprintf(stderr, "unknown image format\n");
 	}
 
-	optstr[0] = '\0';
 	if (max_samples_valid) {
-#if defined(JAS_HAVE_SNPRINTF)
-		snprintf(optstr, sizeof(optstr), "max_samples=%-zu", max_samples);
-#else
-		sprintf(optstr, "max_samples=%-zu", max_samples);
-#endif
+		/* Append the option, separated from any preceding options. */
+		char *optstr;
+		if (!(optstr = jas_strformat("%smax_samples=%zu",
+		  (dec_opt_spec[0] != '\0') ? " " : "", max_samples))) {
+			jas_stream_close(instream);
+			fprintf(stderr, "cannot format decoder options\n");
+			return EXIT_FAILURE;
+		}
 		strncat(dec_opt_spec, optstr,
 		  sizeof(dec_opt_spec) - 1 - strlen(dec_opt_spec));
+		jas_free(optstr);
 	}
 
 	/* Decode the image. */

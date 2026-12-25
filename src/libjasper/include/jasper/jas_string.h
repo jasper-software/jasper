@@ -78,6 +78,8 @@
 
 #include <jasper/jas_types.h>
 
+#include <stdarg.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -100,6 +102,54 @@ This function has a behavior similar to the well-known strdup function.
 */
 JAS_EXPORT
 char *jas_strdup(const char *);
+
+/*!
+@brief
+Create a string from a printf-style format string and arguments.
+
+@param fmt
+The printf-style format string.
+
+@details
+This function formats its arguments in the same way as @c printf, and
+returns the result as a newly allocated null-terminated string.
+The memory for the string is allocated via jas_malloc(), and the caller
+is responsible for freeing it via jas_free().
+
+@returns
+If successful, a pointer to the newly allocated string is returned.
+Otherwise (e.g., due to an encoding error, a formatted string whose length
+exceeds INT_MAX, or a failure to allocate memory), a null pointer is
+returned.
+*/
+JAS_EXPORT
+JAS_ATTRIBUTE_PRINTF(1, 2)
+char *jas_strformat(const char *fmt, ...);
+
+/*!
+@brief
+Create a string from a printf-style format string and a variable argument
+list.
+
+@param fmt
+The printf-style format string.
+@param ap
+The variable argument list.
+
+@details
+This function is identical to jas_strformat(), except that the arguments
+are passed as a @c va_list (in the same way as for @c vprintf).
+Unlike for @c vprintf, the argument list @c ap is not consumed (since this
+function only uses copies of it), so it can still be used by the caller
+afterwards.
+
+@returns
+If successful, a pointer to the newly allocated string is returned.
+Otherwise, a null pointer is returned.
+*/
+JAS_EXPORT
+JAS_ATTRIBUTE_PRINTF(1, 0)
+char *jas_vstrformat(const char *fmt, va_list ap);
 
 /*!
 @brief

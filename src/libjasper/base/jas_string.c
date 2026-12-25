@@ -77,6 +77,8 @@
 #include "jasper/jas_malloc.h"
 #include "jasper/jas_debug.h"
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
 /******************************************************************************\
@@ -96,6 +98,54 @@ char *jas_strdup(const char *s)
 	}
 	strcpy(p, s);
 	return p;
+}
+
+char *jas_vstrformat(const char *fmt, va_list ap)
+{
+	va_list ap1;
+	va_list ap2;
+	char *buf;
+	int n;
+
+	/* Determine the length of the formatted string. */
+	va_copy(ap1, ap);
+	n = vsnprintf(0, 0, fmt, ap1);
+	va_end(ap1);
+	if (n < 0) {
+		return 0;
+	}
+
+	/* Allocate a buffer of exactly the required size. */
+	if (!(buf = jas_malloc(JAS_CAST(size_t, n) + 1))) {
+		return 0;
+	}
+
+	/*
+	Format the string into the buffer.  The length obtained here should
+	always be the same as the one above (since the same arguments are
+	formatted), but check this anyway (e.g., in case the locale was
+	changed by another thread in the meantime), so that a truncated string
+	is never returned.
+	*/
+	va_copy(ap2, ap);
+	const int m = vsnprintf(buf, JAS_CAST(size_t, n) + 1, fmt, ap2);
+	va_end(ap2);
+	if (m != n) {
+		jas_free(buf);
+		return 0;
+	}
+
+	return buf;
+}
+
+char *jas_strformat(const char *fmt, ...)
+{
+	va_list ap;
+	char *buf;
+	va_start(ap, fmt);
+	buf = jas_vstrformat(fmt, ap);
+	va_end(ap);
+	return buf;
 }
 
 char *jas_strtok(char *s, const char *delim, char **save_ptr)

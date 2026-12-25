@@ -77,6 +77,7 @@
 #include "jasper/jas_cm.h"
 #include "jasper/jas_icc.h"
 #include "jasper/jas_debug.h"
+#include "jasper/jas_string.h"
 
 #include "jp2_cod.h"
 
@@ -105,7 +106,7 @@ int jp2_encode(jas_image_t *image, jas_stream_t *out, const char *optstr)
 	long len;
 	uint_fast16_t cmptno;
 	jp2_colr_t *colr;
-	char buf[4096];
+	char *optsbuf;
 	uint_fast32_t overhead;
 	jp2_cdefchan_t *cdefchanent;
 	jp2_cdef_t *cdef;
@@ -119,6 +120,7 @@ int jp2_encode(jas_image_t *image, jas_stream_t *out, const char *optstr)
 	tmpstream = 0;
 	iccstream = 0;
 	iccprof = 0;
+	optsbuf = 0;
 
 	if (jas_image_numcmpts(image) < 1) {
 		jas_logerrorf("image must have at least one component\n");
@@ -402,18 +404,30 @@ int jp2_encode(jas_image_t *image, jas_stream_t *out, const char *optstr)
 	/* Output the JPEG-2000 code stream. */
 
 	overhead = jas_stream_getrwcount(out);
-	sprintf(buf, "%s\n_jp2overhead=%lu\n", (optstr ? optstr : ""),
-	  (unsigned long) overhead);
+	/*
+	Pass the caller's options to the JPC encoder, followed by the number of
+	bytes of JP2 overhead.  (The caller's option string can be arbitrarily
+	long.)
+	*/
+	if (!(optsbuf = jas_strformat("%s\n_jp2overhead=%lu\n",
+	  (optstr ? optstr : ""), (unsigned long) overhead))) {
+		jas_logerrorf("cannot format JPC encoder options\n");
+		goto error;
+	}
 
-	if (jpc_encode(image, out, buf)) {
+	if (jpc_encode(image, out, optsbuf)) {
 		jas_logerrorf("jpc_encode failed\n");
 		goto error;
 	}
 
+	jas_free(optsbuf);
 	return 0;
 
 error:
 
+	if (optsbuf) {
+		jas_free(optsbuf);
+	}
 	if (iccprof) {
 		jas_iccprof_destroy(iccprof);
 	}

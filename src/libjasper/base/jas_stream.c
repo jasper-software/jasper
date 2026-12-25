@@ -85,6 +85,7 @@
 #include "jasper/jas_types.h"
 #include "jasper/jas_malloc.h"
 #include "jasper/jas_math.h"
+#include "jasper/jas_string.h"
 
 #include <assert.h>
 
@@ -777,19 +778,21 @@ size_t jas_stream_write(jas_stream_t *stream, const void *buf, size_t cnt)
 	return n;
 }
 
-/* Note: This function uses a fixed size buffer.  Therefore, it cannot
-  handle invocations that will produce more output than can be held
-  by the buffer. */
 int jas_stream_printf(jas_stream_t *stream, const char *fmt, ...)
 {
 	va_list ap;
-	char buf[4096];
+	char *buf;
 	int ret;
 
 	va_start(ap, fmt);
-	ret = vsnprintf(buf, sizeof buf, fmt, ap);
-	jas_stream_puts(stream, buf);
+	buf = jas_vstrformat(fmt, ap);
 	va_end(ap);
+	if (!buf) {
+		return -1;
+	}
+	/* Note: The length of the formatted string cannot exceed INT_MAX. */
+	ret = jas_stream_puts(stream, buf) ? -1 : JAS_CAST(int, strlen(buf));
+	jas_free(buf);
 	return ret;
 }
 
