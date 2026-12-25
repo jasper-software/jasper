@@ -841,7 +841,10 @@ static int loadimage()
 
 	gs.viewportwidth = vw;
 	gs.viewportheight = vh;
-	pixmap_resize(&gs.vp, vw, vh);
+	if (pixmap_resize(&gs.vp, vw, vh)) {
+		fprintf(stderr, "error: cannot resize viewport buffer\n");
+		goto error;
+	}
 	if (cmdopts.verbose) {
 		fprintf(stderr, "preparing image for viewing\n");
 	}
@@ -900,8 +903,13 @@ static void unloadimage()
 
 static int pixmap_resize(pixmap_t *p, int w, int h)
 {
-	GLshort* buf;
-	if (!(buf = realloc(p->data, w * h * 4 * sizeof(GLshort)))) {
+	GLshort *buf;
+	size_t size;
+	if (w <= 0 || h <= 0 ||
+	  !jas_safe_size_mul3(w, h, 4 * sizeof(GLshort), &size)) {
+		return -1;
+	}
+	if (!(buf = realloc(p->data, size))) {
 		return -1;
 	}
 	p->width = w;
@@ -955,7 +963,7 @@ static int jas_image_render(jas_image_t *image, float vtlx, float vtly,
 			goto error;
 	}
 	for (i = 0; i < vh; ++i) {
-		vdatap = &vdata[(vh - 1 - i) * (4 * vw)];
+		vdatap = &vdata[(size_t)(vh - 1 - i) * ((size_t)vw * 4)];
 		for (j = 0; j < vw; ++j) {
 			x = vctocc(j, tlx, hs, vtlx, vsx);
 			y = vctocc(i, tly, vs, vtly, vsy);
@@ -1000,7 +1008,7 @@ static int jas_image_render2(jas_image_t *image, unsigned cmptno, float vtlx,
 		goto error;
 	}
 	for (i = 0; i < vh; ++i) {
-		vdatap = &vdata[(vh - 1 - i) * (4 * vw)];
+		vdatap = &vdata[(size_t)(vh - 1 - i) * ((size_t)vw * 4)];
 		for (j = 0; j < vw; ++j) {
 			x = vctocc(j, jas_image_cmpttlx(image, cmptno), jas_image_cmpthstep(image, cmptno), vtlx, vsx);
 			y = vctocc(i, jas_image_cmpttly(image, cmptno), jas_image_cmptvstep(image, cmptno), vtly, vsy);
