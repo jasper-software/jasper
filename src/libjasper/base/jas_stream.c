@@ -1241,6 +1241,13 @@ static ssize_t mem_read(jas_stream_obj_t *obj, char *buf, size_t cnt)
 
 	JAS_LOGDEBUGF(100, "mem_read(%p, %p, %zu)\n", obj, buf, cnt);
 	m = (jas_stream_memobj_t *)obj;
+	/*
+	Since mem_seek allows the position to be set beyond the end of the
+	data, there may be nothing to read.
+	*/
+	if (m->pos_ >= m->len_) {
+		return 0;
+	}
 	size_t n = m->len_ - m->pos_;
 	cnt = JAS_MIN(n, cnt);
 	memcpy(buf, &m->buf_[m->pos_], cnt);

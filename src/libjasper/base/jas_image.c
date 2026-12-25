@@ -1371,10 +1371,13 @@ int jas_image_sampcmpt(jas_image_t *image, unsigned cmptno, unsigned newcmptno,
 
 	assert(cmptno < image->numcmpts_);
 	const jas_image_cmpt_t *const oldcmpt = image->cmpts_[cmptno];
-	assert(oldcmpt->tlx_ == 0 && oldcmpt->tly_ == 0);
 	jas_image_calcbbox2(image, &tlx, &tly, &brx, &bry);
 	const unsigned width = FLOORDIV(brx - ho + hs, hs);
 	const unsigned height = FLOORDIV(bry - vo + vs, vs);
+	if ((!oldcmpt->width_ || !oldcmpt->height_) && width && height) {
+		jas_logerrorf("cannot resample a component with no samples\n");
+		goto error;
+	}
 	cmptparm.tlx = ho;
 	cmptparm.tly = vo;
 	cmptparm.hstep = hs;
@@ -1392,29 +1395,38 @@ int jas_image_sampcmpt(jas_image_t *image, unsigned cmptno, unsigned newcmptno,
 	jas_stream_rewind(newcmpt->stream_);
 	for (unsigned i = 0; i < height; ++i) {
 		y = newcmpt->tly_ + newcmpt->vstep_ * i;
+		/*
+		The new component covers the bounding box of all of the components
+		of the image, which can extend beyond the old component on any side
+		(e.g., if the old component is subsampled or has a nonzero offset).
+		So, clamp the position to the extent of the old component.  Since
+		the distance to a sample in the old component is monotonic in each
+		of the horizontal and vertical directions, the nearest sample to the
+		clamped position is also the nearest sample to the original
+		position.  The clamping ensures that the candidate samples found
+		below are always samples of the old component.
+		*/
+		const jas_image_coord_t cy = JAS_MIN(JAS_MAX(y, oldcmpt->tly_),
+		  cmptbry);
 		for (unsigned j = 0; j < width; ++j) {
 			x = newcmpt->tlx_ + newcmpt->hstep_ * j;
-			ax = downtomult(x - oldcmpt->tlx_, oldcmpt->hstep_) + oldcmpt->tlx_;
-			ay = downtomult(y - oldcmpt->tly_, oldcmpt->vstep_) + oldcmpt->tly_;
-			bx = uptomult(x - oldcmpt->tlx_, oldcmpt->hstep_) + oldcmpt->tlx_;
-			if (bx > cmptbrx) {
-				bx = cmptbrx;
-			}
-			by = uptomult(y - oldcmpt->tly_, oldcmpt->vstep_) + oldcmpt->tly_;
-			if (by > cmptbry) {
-				by = cmptbry;
-			}
-			d0 = (ax - x) * (ax - x) + (ay - y) * (ay - y);
-			d1 = (bx - x) * (bx - x) + (ay - y) * (ay - y);
-			d2 = (bx - x) * (bx - x) + (by - y) * (by - y);
-			d3 = (ax - x) * (ax - x) + (by - y) * (by - y);
+			const jas_image_coord_t cx = JAS_MIN(JAS_MAX(x, oldcmpt->tlx_),
+			  cmptbrx);
+			ax = downtomult(cx - oldcmpt->tlx_, oldcmpt->hstep_) + oldcmpt->tlx_;
+			ay = downtomult(cy - oldcmpt->tly_, oldcmpt->vstep_) + oldcmpt->tly_;
+			bx = uptomult(cx - oldcmpt->tlx_, oldcmpt->hstep_) + oldcmpt->tlx_;
+			by = uptomult(cy - oldcmpt->tly_, oldcmpt->vstep_) + oldcmpt->tly_;
+			d0 = (ax - cx) * (ax - cx) + (ay - cy) * (ay - cy);
+			d1 = (bx - cx) * (bx - cx) + (ay - cy) * (ay - cy);
+			d2 = (bx - cx) * (bx - cx) + (by - cy) * (by - cy);
+			d3 = (ax - cx) * (ax - cx) + (by - cy) * (by - cy);
 			if (d0 <= d1 && d0 <= d2 && d0 <= d3) {
 				oldx = (ax - oldcmpt->tlx_) / oldcmpt->hstep_;
 				oldy = (ay - oldcmpt->tly_) / oldcmpt->vstep_;
 			} else if (d1 <= d0 && d1 <= d2 && d1 <= d3) {
 				oldx = (bx - oldcmpt->tlx_) / oldcmpt->hstep_;
 				oldy = (ay - oldcmpt->tly_) / oldcmpt->vstep_;
-			} else if (d2 <= d0 && d2 <= d1 && d1 <= d3) {
+			} else if (d2 <= d0 && d2 <= d1 && d2 <= d3) {
 				oldx = (bx - oldcmpt->tlx_) / oldcmpt->hstep_;
 				oldy = (by - oldcmpt->tly_) / oldcmpt->vstep_;
 			} else {
