@@ -416,6 +416,13 @@ static jpc_enc_cp_t *cp_create(const char *optstr, jas_image_t *image)
 			jas_logerrorf("unsupported image type\n");
 			goto error;
 		}
+		/* The sampling factors (XRsiz and YRsiz) are 8-bit values. */
+		if (jas_image_cmpthstep(image, cmptno) > 255 ||
+		  jas_image_cmptvstep(image, cmptno) > 255) {
+			jas_logerrorf("error: the sampling factors of component %u "
+			  "exceed 255\n", cmptno);
+			goto error;
+		}
 		/* Note: We ought to be calculating the LCMs here.  Fix some day. */
 		hsteplcm *= jas_image_cmpthstep(image, cmptno);
 		vsteplcm *= jas_image_cmptvstep(image, cmptno);
@@ -2279,6 +2286,9 @@ static jpc_enc_rlvl_t *rlvl_create(jpc_enc_rlvl_t *rlvl, jpc_enc_cp_t *cp,
 	rlvl->bry = JPC_CEILDIVPOW2(JAS_CAST(uint_fast32_t,
 	  jas_seq2d_yend(tcmpt->data)), tcmpt->numrlvls - 1 - rlvlno);
 
+	rlvl->prcwidthexpn = cp->tccp.prcwidthexpns[rlvlno];
+	rlvl->prcheightexpn = cp->tccp.prcheightexpns[rlvlno];
+
 	if (rlvl->tlx >= rlvl->brx || rlvl->tly >= rlvl->bry) {
 		rlvl->numhprcs = 0;
 		rlvl->numvprcs = 0;
@@ -2287,8 +2297,6 @@ static jpc_enc_rlvl_t *rlvl_create(jpc_enc_rlvl_t *rlvl, jpc_enc_cp_t *cp,
 	}
 
 	rlvl->numbands = (!rlvlno) ? 1 : 3;
-	rlvl->prcwidthexpn = cp->tccp.prcwidthexpns[rlvlno];
-	rlvl->prcheightexpn = cp->tccp.prcheightexpns[rlvlno];
 	if (!rlvlno) {
 		rlvl->cbgwidthexpn = rlvl->prcwidthexpn;
 		rlvl->cbgheightexpn = rlvl->prcheightexpn;

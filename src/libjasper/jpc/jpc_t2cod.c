@@ -115,6 +115,94 @@ static void jpc_picomp_destroy(jpc_picomp_t *picomp)
 	}
 }
 
+/*
+Get the smallest distances in the x and y directions on the reference grid
+between the starting positions of the precincts of a component, over all of
+its resolution levels.  These are used as the steps for iterating over
+positions.  Zero is returned upon success, and -1 if the parameters of the
+component are not within the ranges allowed by the JPEG-2000 standard.
+*/
+static int jpc_picomp_getsteps(const jpc_picomp_t *picomp,
+  uint_fast32_t *xstep, uint_fast32_t *ystep)
+{
+	/*
+	The sampling factors (XRsiz and YRsiz) are 8-bit values, the precinct
+	size exponents (PPx and PPy) are 4-bit values, and there are at most
+	JPC_MAXRLVLS resolution levels.  So, in the calculations in this file,
+	no shift exceeds 15 + JPC_MAXRLVLS - 1 = 47 bits, and no result exceeds
+	255 * 2^47 (which is less than 2^56).  Such results can exceed 32 bits,
+	but they cannot overflow 64-bit arithmetic.
+	*/
+	if (picomp->numrlvls < 1 || picomp->numrlvls > JPC_MAXRLVLS ||
+	  picomp->hsamp < 1 || picomp->hsamp > 255 ||
+	  picomp->vsamp < 1 || picomp->vsamp > 255) {
+		jas_logerrorf("error: invalid packet iterator parameters\n");
+		return -1;
+	}
+	uint_fast64_t xmin = UINT_FAST64_MAX;
+	uint_fast64_t ymin = UINT_FAST64_MAX;
+	const jpc_pirlvl_t *pirlvl = picomp->pirlvls;
+	for (unsigned rlvlno = 0; rlvlno < picomp->numrlvls; ++rlvlno,
+	  ++pirlvl) {
+		if (pirlvl->prcwidthexpn > 15 || pirlvl->prcheightexpn > 15) {
+			jas_logerrorf("error: invalid packet iterator parameters\n");
+			return -1;
+		}
+		const unsigned r = picomp->numrlvls - 1 - rlvlno;
+		xmin = JAS_MIN(xmin, JAS_CAST(uint_fast64_t, picomp->hsamp) <<
+		  (r + pirlvl->prcwidthexpn));
+		ymin = JAS_MIN(ymin, JAS_CAST(uint_fast64_t, picomp->vsamp) <<
+		  (r + pirlvl->prcheightexpn));
+	}
+	/*
+	The step for the highest resolution level (i.e., r = 0) is at most
+	255 * 2^15, so the smallest steps fit in 32 bits.
+	*/
+	*xstep = JAS_CAST(uint_fast32_t, xmin);
+	*ystep = JAS_CAST(uint_fast32_t, ymin);
+	return 0;
+}
+
+/*
+Determine whether a precinct of a resolution level of a component starts at
+the position coord on the reference grid, in either the x or y direction.
+If so, the index of the precinct in that direction is stored in *prcind.
+The other arguments are the starting coordinate of the tile (start), the
+sampling factor of the component (samp), the number of resolution levels
+higher than the resolution level in question (r), and the precinct size
+exponent for the resolution level (prcexpn).
+*/
+static bool jpc_pi_isprcstart(uint_fast32_t coord, uint_fast32_t start,
+  uint_fast32_t samp, unsigned r, unsigned prcexpn, unsigned *prcind)
+{
+	/*
+	These calculations need 64 bits but cannot overflow 64-bit arithmetic
+	(see jpc_picomp_getsteps).
+	*/
+	const uint_fast64_t scale = JAS_CAST(uint_fast64_t, samp) << r;
+	const uint_fast64_t tr0 = JPC_CEILDIV(start, scale);
+	if (!((coord == start && ((tr0 << r) %
+	  (JAS_CAST(uint_fast64_t, 1) << (r + prcexpn)))) ||
+	  !(coord % (scale << prcexpn)))) {
+		return false;
+	}
+	*prcind = JAS_CAST(unsigned, JPC_FLOORDIVPOW2(JPC_CEILDIV(coord, scale),
+	  prcexpn) - JPC_FLOORDIVPOW2(tr0, prcexpn));
+	return true;
+}
+
+/*
+Return the next coordinate after coord that is a multiple of step, or end if
+that coordinate would not be less than end.  So, the result cannot wrap
+around.
+*/
+static uint_fast32_t jpc_pi_nextcoord(uint_fast32_t coord, uint_fast32_t step,
+  uint_fast32_t end)
+{
+	assert(step > 0 && coord < end);
+	return coord + JAS_MIN(step - coord % step, end - coord);
+}
+
 /******************************************************************************\
 *
 \******************************************************************************/
@@ -171,6 +259,9 @@ int jpc_pi_next(jpc_pi_t *pi)
 			pi->valid = true;
 			++pi->pktno;
 			return 0;
+		}
+		if (ret < 0) {
+			return -1;
 		}
 		pi->pchg = 0;
 	}
@@ -264,16 +355,11 @@ skip:
 
 static int jpc_pi_nextrpcl(register jpc_pi_t *pi)
 {
-	unsigned rlvlno;
 	unsigned *prclyrno;
 	unsigned compno;
-	unsigned xstep;
-	unsigned ystep;
-	uint_fast32_t r;
-	uint_fast32_t rpx;
-	uint_fast32_t rpy;
-	uint_fast32_t trx0;
-	uint_fast32_t try0;
+	unsigned r;
+	unsigned prchind;
+	unsigned prcvind;
 
 	JAS_LOGDEBUGF(10, "jpc_pi_nextrpcl\n");
 
@@ -286,23 +372,13 @@ static int jpc_pi_nextrpcl(register jpc_pi_t *pi)
 		const jpc_picomp_t *picomp;
 		for (compno = 0, picomp = pi->picomps; compno < pi->numcomps;
 		  ++compno, ++picomp) {
-			const jpc_pirlvl_t *pirlvl;
-			for (rlvlno = 0, pirlvl = picomp->pirlvls; rlvlno <
-			  picomp->numrlvls; ++rlvlno, ++pirlvl) {
-				// Check for the potential for overflow problems.
-				if (pirlvl->prcwidthexpn + picomp->numrlvls >
-				  JAS_UINTFAST32_NUMBITS - 2 ||
-				  pirlvl->prcheightexpn + picomp->numrlvls >
-				  JAS_UINTFAST32_NUMBITS - 2) {
-					return -1;
-				}
-				xstep = picomp->hsamp * (JAS_CAST(uint_fast32_t, 1) <<
-				  (pirlvl->prcwidthexpn + picomp->numrlvls - rlvlno - 1));
-				ystep = picomp->vsamp * (JAS_CAST(uint_fast32_t, 1) <<
-				  (pirlvl->prcheightexpn + picomp->numrlvls - rlvlno - 1));
-				pi->xstep = (!pi->xstep) ? xstep : JAS_MIN(pi->xstep, xstep);
-				pi->ystep = (!pi->ystep) ? ystep : JAS_MIN(pi->ystep, ystep);
+			uint_fast32_t xstep;
+			uint_fast32_t ystep;
+			if (jpc_picomp_getsteps(picomp, &xstep, &ystep)) {
+				return -1;
 			}
+			pi->xstep = (!pi->xstep) ? xstep : JAS_MIN(pi->xstep, xstep);
+			pi->ystep = (!pi->ystep) ? ystep : JAS_MIN(pi->ystep, ystep);
 		}
 		pi->prgvolfirst = 0;
 	}
@@ -315,10 +391,10 @@ static int jpc_pi_nextrpcl(register jpc_pi_t *pi)
 
 	for (pi->rlvlno = pchg->rlvlnostart; pi->rlvlno < pchg->rlvlnoend &&
 	  pi->rlvlno < pi->maxrlvls; ++pi->rlvlno) {
-		for (pi->y = pi->ystart; pi->y < pi->yend; pi->y +=
-		  pi->ystep - (pi->y % pi->ystep)) {
-			for (pi->x = pi->xstart; pi->x < pi->xend; pi->x +=
-			  pi->xstep - (pi->x % pi->xstep)) {
+		for (pi->y = pi->ystart; pi->y < pi->yend;
+		  pi->y = jpc_pi_nextcoord(pi->y, pi->ystep, pi->yend)) {
+			for (pi->x = pi->xstart; pi->x < pi->xend;
+			  pi->x = jpc_pi_nextcoord(pi->x, pi->xstep, pi->xend)) {
 				for (pi->compno = pchg->compnostart,
 				  pi->picomp = &pi->picomps[pi->compno];
 				  pi->compno < pchg->compnoend && pi->compno <
@@ -331,22 +407,10 @@ static int jpc_pi_nextrpcl(register jpc_pi_t *pi)
 						continue;
 					}
 					r = pi->picomp->numrlvls - 1 - pi->rlvlno;
-					rpx = r + pi->pirlvl->prcwidthexpn;
-					rpy = r + pi->pirlvl->prcheightexpn;
-					trx0 = JPC_CEILDIV(pi->xstart, pi->picomp->hsamp << r);
-					try0 = JPC_CEILDIV(pi->ystart, pi->picomp->vsamp << r);
-					if (((pi->x == pi->xstart &&
-					  ((trx0 << r) % (JAS_CAST(uint_fast32_t, 1) << rpx)))
-					  || !(pi->x % (pi->picomp->hsamp << rpx))) &&
-					  ((pi->y == pi->ystart &&
-					  ((try0 << r) % (JAS_CAST(uint_fast32_t, 1) << rpy)))
-					  || !(pi->y % (pi->picomp->vsamp << rpy)))) {
-						const unsigned prchind = JPC_FLOORDIVPOW2(JPC_CEILDIV(pi->x,
-						  pi->picomp->hsamp << r), pi->pirlvl->prcwidthexpn) -
-						  JPC_FLOORDIVPOW2(trx0, pi->pirlvl->prcwidthexpn);
-						const unsigned prcvind = JPC_FLOORDIVPOW2(JPC_CEILDIV(pi->y,
-						  pi->picomp->vsamp << r), pi->pirlvl->prcheightexpn) -
-						  JPC_FLOORDIVPOW2(try0, pi->pirlvl->prcheightexpn);
+					if (jpc_pi_isprcstart(pi->x, pi->xstart, pi->picomp->hsamp,
+					  r, pi->pirlvl->prcwidthexpn, &prchind) &&
+					  jpc_pi_isprcstart(pi->y, pi->ystart, pi->picomp->vsamp,
+					  r, pi->pirlvl->prcheightexpn, &prcvind)) {
 						pi->prcno = prcvind * pi->pirlvl->numhprcs + prchind;
 						if (pi->prcno >= pi->pirlvl->numprcs) {
 							return -1;
@@ -372,16 +436,11 @@ skip:
 
 static int jpc_pi_nextpcrl(register jpc_pi_t *pi)
 {
-	unsigned rlvlno;
 	unsigned *prclyrno;
 	unsigned compno;
-	unsigned xstep;
-	unsigned ystep;
-	uint_fast32_t trx0;
-	uint_fast32_t try0;
-	uint_fast32_t r;
-	uint_fast32_t rpx;
-	uint_fast32_t rpy;
+	unsigned r;
+	unsigned prchind;
+	unsigned prcvind;
 
 	JAS_LOGDEBUGF(10, "jpc_pi_nextpcrl\n");
 
@@ -394,23 +453,13 @@ static int jpc_pi_nextpcrl(register jpc_pi_t *pi)
 		const jpc_picomp_t *picomp;
 		for (compno = 0, picomp = pi->picomps; compno < pi->numcomps;
 		  ++compno, ++picomp) {
-			const jpc_pirlvl_t *pirlvl;
-			for (rlvlno = 0, pirlvl = picomp->pirlvls; rlvlno <
-			  picomp->numrlvls; ++rlvlno, ++pirlvl) {
-				// Check for the potential for overflow problems.
-				if (pirlvl->prcwidthexpn + picomp->numrlvls >
-				  JAS_UINTFAST32_NUMBITS - 2 ||
-				  pirlvl->prcheightexpn + picomp->numrlvls >
-				  JAS_UINTFAST32_NUMBITS - 2) {
-					return -1;
-				}
-				xstep = picomp->hsamp * (JAS_CAST(uint_fast32_t, 1) <<
-				  (pirlvl->prcwidthexpn + picomp->numrlvls - rlvlno - 1));
-				ystep = picomp->vsamp * (JAS_CAST(uint_fast32_t, 1) <<
-				  (pirlvl->prcheightexpn + picomp->numrlvls - rlvlno - 1));
-				pi->xstep = (!pi->xstep) ? xstep : JAS_MIN(pi->xstep, xstep);
-				pi->ystep = (!pi->ystep) ? ystep : JAS_MIN(pi->ystep, ystep);
+			uint_fast32_t xstep;
+			uint_fast32_t ystep;
+			if (jpc_picomp_getsteps(picomp, &xstep, &ystep)) {
+				return -1;
 			}
+			pi->xstep = (!pi->xstep) ? xstep : JAS_MIN(pi->xstep, xstep);
+			pi->ystep = (!pi->ystep) ? ystep : JAS_MIN(pi->ystep, ystep);
 		}
 		pi->prgvolfirst = 0;
 	}
@@ -421,10 +470,10 @@ static int jpc_pi_nextpcrl(register jpc_pi_t *pi)
 		return -1;
 	}
 
-	for (pi->y = pi->ystart; pi->y < pi->yend; pi->y += pi->ystep -
-	  (pi->y % pi->ystep)) {
-		for (pi->x = pi->xstart; pi->x < pi->xend; pi->x += pi->xstep -
-		  (pi->x % pi->xstep)) {
+	for (pi->y = pi->ystart; pi->y < pi->yend;
+	  pi->y = jpc_pi_nextcoord(pi->y, pi->ystep, pi->yend)) {
+		for (pi->x = pi->xstart; pi->x < pi->xend;
+		  pi->x = jpc_pi_nextcoord(pi->x, pi->xstep, pi->xend)) {
 			for (pi->compno = pchg->compnostart, pi->picomp =
 			  &pi->picomps[pi->compno]; pi->compno < pi->numcomps
 			  && pi->compno < pchg->compnoend; ++pi->compno,
@@ -438,22 +487,10 @@ static int jpc_pi_nextpcrl(register jpc_pi_t *pi)
 						continue;
 					}
 					r = pi->picomp->numrlvls - 1 - pi->rlvlno;
-					trx0 = JPC_CEILDIV(pi->xstart, pi->picomp->hsamp << r);
-					try0 = JPC_CEILDIV(pi->ystart, pi->picomp->vsamp << r);
-					rpx = r + pi->pirlvl->prcwidthexpn;
-					rpy = r + pi->pirlvl->prcheightexpn;
-					if (((pi->x == pi->xstart &&
-					  ((trx0 << r) % (JAS_CAST(uint_fast32_t, 1) << rpx))) ||
-					  !(pi->x % (pi->picomp->hsamp << rpx))) &&
-					  ((pi->y == pi->ystart &&
-					  ((try0 << r) % (JAS_CAST(uint_fast32_t, 1) << rpy))) ||
-					  !(pi->y % (pi->picomp->vsamp << rpy)))) {
-						const unsigned prchind = JPC_FLOORDIVPOW2(JPC_CEILDIV(pi->x,
-						  pi->picomp->hsamp << r), pi->pirlvl->prcwidthexpn) -
-						  JPC_FLOORDIVPOW2(trx0, pi->pirlvl->prcwidthexpn);
-						const unsigned prcvind = JPC_FLOORDIVPOW2(JPC_CEILDIV(pi->y,
-						  pi->picomp->vsamp << r), pi->pirlvl->prcheightexpn) -
-						  JPC_FLOORDIVPOW2(try0, pi->pirlvl->prcheightexpn);
+					if (jpc_pi_isprcstart(pi->x, pi->xstart, pi->picomp->hsamp,
+					  r, pi->pirlvl->prcwidthexpn, &prchind) &&
+					  jpc_pi_isprcstart(pi->y, pi->ystart, pi->picomp->vsamp,
+					  r, pi->pirlvl->prcheightexpn, &prcvind)) {
 						pi->prcno = prcvind * pi->pirlvl->numhprcs + prchind;
 						assert(pi->prcno < pi->pirlvl->numprcs);
 						for (pi->lyrno = 0; pi->lyrno < pi->numlyrs &&
@@ -477,13 +514,10 @@ skip:
 
 static int jpc_pi_nextcprl(register jpc_pi_t *pi)
 {
-	unsigned rlvlno;
 	unsigned *prclyrno;
-	uint_fast32_t trx0;
-	uint_fast32_t try0;
-	uint_fast32_t r;
-	uint_fast32_t rpx;
-	uint_fast32_t rpy;
+	unsigned r;
+	unsigned prchind;
+	unsigned prcvind;
 
 	JAS_LOGDEBUGF(10, "jpc_pi_nextcprl\n");
 
@@ -509,57 +543,13 @@ static int jpc_pi_nextcprl(register jpc_pi_t *pi)
 	for (pi->compno = pchg->compnostart, pi->picomp = &pi->picomps[pi->compno];
 	  pi->compno < pchg->compnoend && pi->compno < pi->numcomps;
 	  ++pi->compno, ++pi->picomp) {
-		const jpc_pirlvl_t *pirlvl = pi->picomp->pirlvls;
-		// Check for the potential for overflow problems.
-		if (pirlvl->prcwidthexpn + pi->picomp->numrlvls >
-		  JAS_UINTFAST32_NUMBITS - 2 ||
-		  pirlvl->prcheightexpn + pi->picomp->numrlvls >
-		  JAS_UINTFAST32_NUMBITS - 2) {
-			jas_logerrorf("overflow detected\n");
+		if (jpc_picomp_getsteps(pi->picomp, &pi->xstep, &pi->ystep)) {
 			return -1;
 		}
-		pi->xstep = pi->picomp->hsamp * (JAS_CAST(uint_fast32_t, 1) <<
-		  (pirlvl->prcwidthexpn + pi->picomp->numrlvls - 1));
-		pi->ystep = pi->picomp->vsamp * (JAS_CAST(uint_fast32_t, 1) <<
-		  (pirlvl->prcheightexpn + pi->picomp->numrlvls - 1));
-		for (rlvlno = 1, pirlvl = &pi->picomp->pirlvls[1];
-		  rlvlno < pi->picomp->numrlvls; ++rlvlno, ++pirlvl) {
-			/* Perform the following calculation in an overflow-safe manner,
-			setting the result to zero upon overflow:
-			pi->xstep = JAS_MIN(pi->xstep, pi->picomp->hsamp *
-			  (JAS_CAST(uint_fast32_t, 1) << (pirlvl->prcwidthexpn +
-			  pi->picomp->numrlvls - rlvlno - 1)));
-			*/
-			pi->xstep = JAS_MIN(pi->xstep, jas_safeui64_to_int(
-			  jas_safeui64_mul(
-			    jas_safeui64_from_intmax(pi->picomp->hsamp),
-			    jas_safeui64_pow2_intmax(pirlvl->prcwidthexpn +
-			      pi->picomp->numrlvls - rlvlno - 1)), 0));
-			if (!pi->xstep) {
-				jas_logerrorf("overflow in x-step calculation\n");
-				return -1;
-			}
-
-			/* Perform the following calculation in an overflow-safe manner,
-			setting the result to zero upon overflow:
-			pi->ystep = JAS_MIN(pi->ystep, pi->picomp->vsamp *
-			  (JAS_CAST(uint_fast32_t, 1) << (pirlvl->prcheightexpn +
-			  pi->picomp->numrlvls - rlvlno - 1)));
-			*/
-			pi->ystep = JAS_MIN(pi->ystep, jas_safeui64_to_int(
-			  jas_safeui64_mul(
-			    jas_safeui64_from_intmax(pi->picomp->vsamp),
-			    jas_safeui64_pow2_intmax(pirlvl->prcheightexpn +
-			      pi->picomp->numrlvls - rlvlno - 1)), 0));
-			if (!pi->ystep) {
-				jas_logerrorf("overflow in y-step calculation\n");
-				return -1;
-			}
-		}
 		for (pi->y = pi->ystart; pi->y < pi->yend;
-		  pi->y += pi->ystep - (pi->y % pi->ystep)) {
+		  pi->y = jpc_pi_nextcoord(pi->y, pi->ystep, pi->yend)) {
 			for (pi->x = pi->xstart; pi->x < pi->xend;
-			  pi->x += pi->xstep - (pi->x % pi->xstep)) {
+			  pi->x = jpc_pi_nextcoord(pi->x, pi->xstep, pi->xend)) {
 				for (pi->rlvlno = pchg->rlvlnostart,
 				  pi->pirlvl = &pi->picomp->pirlvls[pi->rlvlno];
 				  pi->rlvlno < pi->picomp->numrlvls && pi->rlvlno <
@@ -568,22 +558,10 @@ static int jpc_pi_nextcprl(register jpc_pi_t *pi)
 						continue;
 					}
 					r = pi->picomp->numrlvls - 1 - pi->rlvlno;
-					trx0 = JPC_CEILDIV(pi->xstart, pi->picomp->hsamp << r);
-					try0 = JPC_CEILDIV(pi->ystart, pi->picomp->vsamp << r);
-					rpx = r + pi->pirlvl->prcwidthexpn;
-					rpy = r + pi->pirlvl->prcheightexpn;
-					if (((pi->x == pi->xstart &&
-					  ((trx0 << r) % (JAS_CAST(uint_fast32_t, 1) << rpx))) ||
-					  !(pi->x % (pi->picomp->hsamp << rpx))) &&
-					  ((pi->y == pi->ystart &&
-					  ((try0 << r) % (JAS_CAST(uint_fast32_t, 1) << rpy))) ||
-					  !(pi->y % (pi->picomp->vsamp << rpy)))) {
-						const unsigned prchind = JPC_FLOORDIVPOW2(JPC_CEILDIV(pi->x,
-						  pi->picomp->hsamp << r), pi->pirlvl->prcwidthexpn) -
-						  JPC_FLOORDIVPOW2(trx0, pi->pirlvl->prcwidthexpn);
-						const unsigned prcvind = JPC_FLOORDIVPOW2(JPC_CEILDIV(pi->y,
-						  pi->picomp->vsamp << r), pi->pirlvl->prcheightexpn) -
-						  JPC_FLOORDIVPOW2(try0, pi->pirlvl->prcheightexpn);
+					if (jpc_pi_isprcstart(pi->x, pi->xstart, pi->picomp->hsamp,
+					  r, pi->pirlvl->prcwidthexpn, &prchind) &&
+					  jpc_pi_isprcstart(pi->y, pi->ystart, pi->picomp->vsamp,
+					  r, pi->pirlvl->prcheightexpn, &prcvind)) {
 						pi->prcno = prcvind * pi->pirlvl->numhprcs + prchind;
 						assert(pi->prcno < pi->pirlvl->numprcs);
 						for (pi->lyrno = 0; pi->lyrno < pi->numlyrs &&

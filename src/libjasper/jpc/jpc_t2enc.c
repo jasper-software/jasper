@@ -141,18 +141,23 @@ int jpc_enc_encpkts(jpc_enc_t *enc, jas_stream_t *out)
 	pi = tile->pi;
 	jpc_pi_init(pi);
 
-	if (!jpc_pi_next(pi)) {
+	int ret;
+	if (!(ret = jpc_pi_next(pi))) {
 		for (;;) {
 			if (jpc_enc_encpkt(enc, out, jpc_pi_cmptno(pi), jpc_pi_rlvlno(pi),
 			  jpc_pi_prcno(pi), jpc_pi_lyrno(pi))) {
 				return -1;
 			}
-			if (jpc_pi_next(pi)) {
+			if ((ret = jpc_pi_next(pi))) {
 				break;
 			}
 		}
 	}
-	
+	if (ret < 0) {
+		jas_logerrorf("jpc_pi_next failed\n");
+		return -1;
+	}
+
 	return 0;
 }
 
