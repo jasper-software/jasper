@@ -1035,62 +1035,133 @@ static jas_cmreal_t jas_cmshapmatlut_lookup(const jas_cmshapmatlut_t *lut, jas_c
 	return lut->data[lo] + (t - lo) * (lut->data[hi] - lut->data[lo]);
 }
 
+/*
+Return the index of the sample at position t when the samples of a
+monotonic tone curve are visited in order of nondecreasing value.
+The curve has size samples, and rises is true if it is nondecreasing.
+*/
+static inline unsigned jas_cmshapmatlut_sortedidx(bool rises, unsigned size,
+  unsigned t)
+{
+	return rises ? t : size - 1 - t;
+}
+
+/*
+Compute the inverse of a tone curve, as specified by Annex F.1 of the ICC
+specification (ICC.1:2022).
+
+The tone curve is the piecewise-linear function through the points
+(j / (lut->size - 1), lut->data[j]) for j = 0, 1, ..., lut->size - 1.
+The inverse is sampled at the n uniformly spaced values i / (n - 1) for
+i = 0, 1, ..., n - 1.
+
+The curve can be inverted only if it is monotonic (i.e., nondecreasing or
+nonincreasing) and not constant.  For a value that the curve takes on a
+flat segment, the inverse is the highest x on the segment, unless the
+segment extends to x = 1, in which case it is the lowest x on the segment.
+A value outside the range of the curve is treated as the closest value
+inside the range.
+*/
 static int jas_cmshapmatlut_invert(jas_cmshapmatlut_t *invlut,
   const jas_cmshapmatlut_t *lut, unsigned n)
 {
-	jas_cmreal_t ax;
-	jas_cmreal_t ay;
-	jas_cmreal_t bx;
-	jas_cmreal_t by;
-	jas_cmreal_t sx;
-	jas_cmreal_t sy;
 	assert(n >= 2);
+	assert(lut->size >= 2);
 	if (invlut->data) {
 		jas_free(invlut->data);
 		invlut->data = 0;
 	}
-	/* The sample values should be nondecreasing. */
-	for (unsigned i = 1; i < lut->size; ++i) {
-		if (lut->data[i - 1] > lut->data[i]) {
-			assert(0);
-			return -1;
+
+	const unsigned m = lut->size;
+	const jas_cmreal_t *const y = lut->data;
+
+	/* Determine whether the curve rises, falls, or both. */
+	bool rises = false;
+	bool falls = false;
+	for (unsigned j = 1; j < m; ++j) {
+		if (y[j] > y[j - 1]) {
+			rises = true;
+		} else if (y[j] < y[j - 1]) {
+			falls = true;
 		}
 	}
+	if (rises && falls) {
+		jas_logerrorf("error: cannot invert a tone curve that is not "
+		  "monotonic\n");
+		return -1;
+	}
+	if (!rises && !falls) {
+		jas_logerrorf("error: cannot invert a constant tone curve\n");
+		return -1;
+	}
+
 	if (!(invlut->data = jas_alloc2(n, sizeof(jas_cmreal_t)))) {
 		return -1;
 	}
 	invlut->size = n;
-	for (unsigned i = 0; i < invlut->size; ++i) {
-		sy = ((double) i) / (invlut->size - 1);
-		sx = 1.0;
-		for (unsigned j = 0; j < lut->size; ++j) {
-			ay = lut->data[j];
-			if (sy == ay) {
-				unsigned k;
-				for (k = j + 1; k < lut->size; ++k) {
-					by = lut->data[k];
-					if (by != sy) {
-						break;
-					}
-				}
-				if (k < lut->size) {
-					--k;
-					ax = ((double) j) / (lut->size - 1);
-					bx = ((double) k) / (lut->size - 1);
-					sx = (ax + bx) / 2.0;
-				}
-				break;
+
+	/* The range of the curve is [ymin, ymax]. */
+	const jas_cmreal_t ymin = rises ? y[0] : y[m - 1];
+	const jas_cmreal_t ymax = rises ? y[m - 1] : y[0];
+
+	/*
+	The search below visits the samples of the curve in order of
+	nondecreasing value (see jas_cmshapmatlut_sortedidx).  Since the
+	values sought increase with i, the search for each value continues
+	from where the search for the previous value stopped.  So, the total
+	time is proportional to m + n.
+	*/
+	unsigned t = 0;
+	unsigned u = 0;
+	for (unsigned i = 0; i < n; ++i) {
+		jas_cmreal_t sy = ((double) i) / (n - 1);
+
+		/* Treat a value outside the range as the closest value inside it. */
+		if (sy < ymin) {
+			sy = ymin;
+		} else if (sy > ymax) {
+			sy = ymax;
+		}
+
+		/*
+		Find the first position t with a value of at least sy.  (Such a
+		position exists, since the value at position m - 1 is ymax.)
+		*/
+		while (t < m - 1 && y[jas_cmshapmatlut_sortedidx(rises, m, t)] < sy) {
+			++t;
+		}
+
+		jas_cmreal_t sx;
+		if (y[jas_cmshapmatlut_sortedidx(rises, m, t)] == sy) {
+			/*
+			Find the last position u with the value sy.  (If u is
+			already at least t, it was found for the same value of sy in
+			the previous iteration.)
+			*/
+			if (u < t) {
+				u = t;
 			}
-			if (j < lut->size - 1) {
-				by = lut->data[j + 1];
-				if (sy > ay && sy < by) {
-					ax = ((double) j) / (lut->size - 1);
-					bx = ((double) j + 1) / (lut->size - 1);
-					sx = ax +
-					  (sy - ay) / (by - ay) * (bx - ax);
-					break;
-				}
+			while (u < m - 1 &&
+			  y[jas_cmshapmatlut_sortedidx(rises, m, u + 1)] == sy) {
+				++u;
 			}
+			/*
+			The curve takes the value sy exactly for x in
+			[j / (m - 1), k / (m - 1)].  If j < k, this is a flat segment.
+			*/
+			const unsigned j = rises ? t : m - 1 - u;
+			const unsigned k = rises ? u : m - 1 - t;
+			sx = ((double) (k < m - 1 ? k : j)) / (m - 1);
+		} else {
+			/* The value sy is strictly between the values at t - 1 and t. */
+			assert(t > 0);
+			const unsigned ja = jas_cmshapmatlut_sortedidx(rises, m, t - 1);
+			const unsigned jb = jas_cmshapmatlut_sortedidx(rises, m, t);
+			const jas_cmreal_t ax = ((double) ja) / (m - 1);
+			const jas_cmreal_t bx = ((double) jb) / (m - 1);
+			const jas_cmreal_t ay = y[ja];
+			const jas_cmreal_t by = y[jb];
+			sx = ax + (sy - ay) / (by - ay) * (bx - ax);
 		}
 		invlut->data[i] = sx;
 	}
