@@ -278,7 +278,7 @@ static int bmp_putdata(jas_stream_t *out, bmp_info_t *info, jas_image_t *image,
 {
 	int i;
 	int j;
-	jas_matrix_t *bufs[3];
+	jas_matrix_t *bufs[3] = {0, 0, 0};
 	int numpad;
 	unsigned char red;
 	unsigned char grn;
@@ -297,13 +297,10 @@ static int bmp_putdata(jas_stream_t *out, bmp_info_t *info, jas_image_t *image,
 	}
 
 	ret = 0;
-	for (i = 0; i < numcmpts; ++i) {
-		bufs[cmpts[i]] = 0;
-	}
 
 	/* Create temporary matrices to hold component data. */
 	for (i = 0; i < numcmpts; ++i) {
-		if (!(bufs[cmpts[i]] = jas_matrix_create(1, info->width))) {
+		if (!(bufs[i] = jas_matrix_create(1, info->width))) {
 			ret = -1;
 			goto bmp_putdata_done;
 		}
@@ -318,8 +315,8 @@ static int bmp_putdata(jas_stream_t *out, bmp_info_t *info, jas_image_t *image,
 	/* Put the image data. */
 	for (i = info->height - 1; i >= 0; --i) {
 		for (cmptno = 0; cmptno < numcmpts; ++cmptno) {
-			if (jas_image_readcmpt(image, cmptno, 0, i, info->width,
-			  1, bufs[cmpts[cmptno]])) {
+			if (jas_image_readcmpt(image, cmpts[cmptno], 0, i,
+			  info->width, 1, bufs[cmptno])) {
 				ret = -1;
 				goto bmp_putdata_done;
 			}
@@ -336,7 +333,7 @@ static int bmp_putdata(jas_stream_t *out, bmp_info_t *info, jas_image_t *image,
 					goto bmp_putdata_done;
 				}
 			} else if (numcmpts == 1) {
-				v = (jas_matrix_getv(bufs[cmpts[0]], j));
+				v = (jas_matrix_getv(bufs[0], j));
 				if (jas_stream_putc(out, v) == EOF) {
 					ret = -1;
 					goto bmp_putdata_done;
@@ -356,8 +353,8 @@ static int bmp_putdata(jas_stream_t *out, bmp_info_t *info, jas_image_t *image,
 bmp_putdata_done:
 	/* Destroy the temporary matrices. */
 	for (i = 0; i < numcmpts; ++i) {
-		if (bufs[cmpts[i]]) {
-			jas_matrix_destroy(bufs[cmpts[i]]);
+		if (bufs[i]) {
+			jas_matrix_destroy(bufs[i]);
 		}
 	}
 
