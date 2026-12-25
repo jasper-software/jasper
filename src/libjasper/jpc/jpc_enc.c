@@ -750,6 +750,24 @@ static jpc_enc_cp_t *cp_create(const char *optstr, jas_image_t *image)
 		goto error;
 	}
 
+	/*
+	The JPEG-2000 standard only allows a precinct width or height of one
+	(i.e., an exponent of zero) at the lowest resolution level.  Since the
+	same precinct size is used at every resolution level, a precinct width
+	or height of one can only be used if there is a single resolution
+	level.
+	*/
+	if (!prcwidthexpn && cp->tccp.maxrlvls > 1) {
+		jas_logerrorf("invalid precinct width "
+		  "(a width of 1 requires numrlvls=1)\n");
+		goto error;
+	}
+	if (!prcheightexpn && cp->tccp.maxrlvls > 1) {
+		jas_logerrorf("invalid precinct height "
+		  "(a height of 1 requires numrlvls=1)\n");
+		goto error;
+	}
+
 	/* Ensure that the code block width is valid. */
 	if (cp->tccp.cblkwidthexpn < 2 || cp->tccp.cblkwidthexpn > 12) {
 		jas_logerrorf("invalid code block width %d\n",
