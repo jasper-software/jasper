@@ -1213,7 +1213,10 @@ static int jpc_dec_tiledecode(jpc_dec_t *dec, jpc_dec_tile_t *tile)
 	/* Apply an inverse wavelet transform if necessary. */
 	for (compno = 0, tcomp = tile->tcomps; compno < dec->numcomps;
 	  ++compno, ++tcomp) {
-		jpc_tsfb_synthesize(tcomp->tsfb, tcomp->data);
+		if (jpc_tsfb_synthesize(tcomp->tsfb, tcomp->data)) {
+			jas_logerrorf("error: inverse wavelet transform failed\n");
+			return -1;
+		}
 	}
 
 

@@ -84,6 +84,7 @@
 #include "jasper/jas_malloc.h"
 #include "jasper/jas_math.h"
 
+#include <limits.h>
 #include <stdlib.h>
 
 /******************************************************************************\
@@ -91,6 +92,25 @@
 \******************************************************************************/
 
 #define QMFB_SPLITJOINBUFSIZE 1024
+
+static int jpc_qmfb_calc_bufsize(int width, int height, unsigned *out)
+{
+	if (width < 0 || height < 0) {
+		return -1;
+	}
+	size_t n = (size_t)JPC_QMFB_COLGRPSIZE * (size_t)height;
+	if (height > 0 && n / (size_t)height != JPC_QMFB_COLGRPSIZE) {
+		return -1;
+	}
+	if ((size_t)width > n) {
+		n = (size_t)width;
+	}
+	if (n > UINT_MAX) {
+		return -1;
+	}
+	*out = (unsigned)n;
+	return 0;
+}
 
 static int jpc_ft_analyze(jpc_fix_t *a, int xstart, int ystart, int width, int height,
   int stride);
@@ -1161,7 +1181,9 @@ int jpc_ft_analyze(jpc_fix_t *a, int xstart, int ystart, int width, int height,
 	jpc_fix_t *startptr;
 
 	const unsigned maxcols = (numcols / JPC_QMFB_COLGRPSIZE) * JPC_QMFB_COLGRPSIZE;
-	bufsize = JAS_MAX(width, JPC_QMFB_COLGRPSIZE * height);
+	if (jpc_qmfb_calc_bufsize(width, height, &bufsize)) {
+		return -1;
+	}
 	if (bufsize > QMFB_SPLITJOINBUFSIZE) {
 		if (!(buf = jas_alloc2(bufsize, sizeof(jpc_fix_t)))) {
 			return -1;
@@ -1212,7 +1234,9 @@ int jpc_ft_synthesize(jpc_fix_t *a, int xstart, int ystart, int width, int heigh
 	jpc_fix_t *startptr;
 
 	const unsigned maxcols = (numcols / JPC_QMFB_COLGRPSIZE) * JPC_QMFB_COLGRPSIZE;
-	bufsize = JAS_MAX(width, JPC_QMFB_COLGRPSIZE * height);
+	if (jpc_qmfb_calc_bufsize(width, height, &bufsize)) {
+		return -1;
+	}
 	if (bufsize > QMFB_SPLITJOINBUFSIZE) {
 		if (!(buf = jas_alloc2(bufsize, sizeof(jpc_fix_t)))) {
 			return -1;
@@ -2110,7 +2134,9 @@ int jpc_ns_analyze(jpc_fix_t *a, int xstart, int ystart, int width, int height,
 	jpc_fix_t *startptr;
 	const unsigned maxcols = (numcols / JPC_QMFB_COLGRPSIZE) * JPC_QMFB_COLGRPSIZE;
 
-	bufsize = JAS_MAX(width, JPC_QMFB_COLGRPSIZE * height);
+	if (jpc_qmfb_calc_bufsize(width, height, &bufsize)) {
+		return -1;
+	}
 	if (bufsize > QMFB_SPLITJOINBUFSIZE) {
 		if (!(buf = jas_alloc2(bufsize, sizeof(jpc_fix_t)))) {
 			return -1;
@@ -2161,7 +2187,9 @@ int jpc_ns_synthesize(jpc_fix_t *a, int xstart, int ystart, int width,
 	jpc_fix_t *startptr;
 
 	const unsigned maxcols = (numcols / JPC_QMFB_COLGRPSIZE) * JPC_QMFB_COLGRPSIZE;
-	bufsize = JAS_MAX(width, JPC_QMFB_COLGRPSIZE * height);
+	if (jpc_qmfb_calc_bufsize(width, height, &bufsize)) {
+		return -1;
+	}
 	if (bufsize > QMFB_SPLITJOINBUFSIZE) {
 		if (!(buf = jas_alloc2(bufsize, sizeof(jpc_fix_t)))) {
 			return -1;

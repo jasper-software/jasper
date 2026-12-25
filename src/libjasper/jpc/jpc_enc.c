@@ -1256,7 +1256,10 @@ assert(jas_image_numcmpts(enc->image) == 3);
 
 		for (unsigned  i = 0; i < jas_image_numcmpts(enc->image); ++i) {
 			comp = &tile->tcmpts[i];
-			jpc_tsfb_analyze(comp->tsfb, comp->data);
+			if (jpc_tsfb_analyze(comp->tsfb, comp->data)) {
+				jas_logerrorf("error: wavelet transform failed\n");
+				return -1;
+			}
 
 		}
 
