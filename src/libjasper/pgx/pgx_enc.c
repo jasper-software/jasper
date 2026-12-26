@@ -70,6 +70,8 @@
 #include "jasper/jas_image.h"
 #include "jasper/jas_debug.h"
 
+#include <assert.h>
+
 /******************************************************************************\
 * Local functions.
 \******************************************************************************/
@@ -121,7 +123,7 @@ int pgx_encode(jas_image_t *image, jas_stream_t *out, const char *optstr)
 	  be saved can actually be represented reasonably accurately using the
 	  PGX format. */
 	/* There must be exactly one component. */
-	if (jas_image_numcmpts(image) > 1 || prec > 16) {
+	if (jas_image_numcmpts(image) > 1 || prec > 32) {
 		jas_logerrorf("The PGX format cannot be used to represent an image with this geometry.\n");
 		return -1;
 	}
@@ -154,8 +156,9 @@ int pgx_encode(jas_image_t *image, jas_stream_t *out, const char *optstr)
 static int pgx_puthdr(jas_stream_t *out, pgx_hdr_t *hdr)
 {
 	jas_stream_printf(out, "%c%c", hdr->magic >> 8, hdr->magic & 0xff);
-	jas_stream_printf(out, " %s %s %d %ld %ld\n", hdr->bigendian ? "ML" : "LM",
-	  hdr->sgnd ? "-" : "+", hdr->prec, (long) hdr->width, (long) hdr->height);
+	jas_stream_printf(out, " %s %s %lu %ld %ld\n", hdr->bigendian ? "ML" : "LM",
+	  hdr->sgnd ? "-" : "+", JAS_CAST(unsigned long, hdr->prec),
+	  JAS_CAST(long, hdr->width), JAS_CAST(long, hdr->height));
 	if (jas_stream_error(out)) {
 		return -1;
 	}
@@ -167,7 +170,7 @@ static int pgx_putdata(jas_stream_t *out, pgx_hdr_t *hdr, jas_image_t *image, in
 	jas_matrix_t *data;
 	uint_fast32_t x;
 	uint_fast32_t y;
-	int_fast32_t v;
+	jas_seqent_t v;
 	uint_fast32_t word;
 
 	data = 0;
@@ -205,7 +208,7 @@ static int pgx_putword(jas_stream_t *out, bool bigendian, int prec,
 	int j;
 	int wordsize;
 
-	val &= (1 << prec) - 1;
+	val &= JAS_CAST(uint_fast32_t, (JAS_CAST(uint_least64_t, 1) << prec) - 1);
 	wordsize = (prec + 7) /8;
 	for (i = 0; i < wordsize; ++i) {
 		j = bigendian ? (wordsize - 1 - i) : i;
@@ -218,8 +221,11 @@ static int pgx_putword(jas_stream_t *out, bool bigendian, int prec,
 
 static uint_fast32_t pgx_inttoword(jas_seqent_t v, int prec, bool sgnd)
 {
-	uint_fast32_t ret;
-	ret = ((sgnd && v < 0) ? (JAS_POW2_X(jas_seqent_t, prec) + v) : v) &
-	  ((1 << prec) - 1);
-	return ret;
+	assert(prec >= 1 && prec <= 32);
+	assert(v >= 0 || sgnd);
+	const uint_least64_t modulus = JAS_CAST(uint_least64_t, 1) << prec;
+	const int_least64_t code = (sgnd && v < 0) ?
+	  JAS_CAST(int_least64_t, modulus) + v : v;
+	return JAS_CAST(uint_fast32_t, JAS_CAST(uint_least64_t, code) &
+	  (modulus - 1));
 }

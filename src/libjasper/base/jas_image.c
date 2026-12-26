@@ -105,8 +105,8 @@ static jas_image_cmpt_t *jas_image_cmpt_create(int_fast32_t tlx,
 static void jas_image_setbbox(jas_image_t *image);
 static jas_image_cmpt_t *jas_image_cmpt_copy(jas_image_cmpt_t *cmpt);
 static int jas_image_growcmpts(jas_image_t *image, unsigned maxcmpts);
-static uint_fast32_t inttobits(jas_seqent_t v, unsigned prec, bool sgnd);
-static jas_seqent_t bitstoint(uint_fast32_t v, unsigned prec, bool sgnd);
+static uint_least64_t inttobits(jas_seqent_t v, unsigned prec, bool sgnd);
+static jas_seqent_t bitstoint(uint_least64_t v, unsigned prec, bool sgnd);
 static int putint(jas_stream_t *out, bool sgnd, unsigned prec, long val);
 static int getint(jas_stream_t *in, bool sgnd, unsigned prec, long *val);
 static long uptomult(long x, long y);
@@ -318,6 +318,20 @@ void jas_image_destroy(jas_image_t *image)
 	jas_free(image);
 }
 
+/* Get the maximum precision supported for an image component. */
+JAS_ATTRIBUTE_CONST
+static inline unsigned jas_image_maxprec(bool sgnd)
+{
+#if defined(JAS_ENABLE_32BIT)
+	/* The component samples must fit in a jas_seqent_t (32 bits). */
+	return sgnd ? 32 : 31;
+#else
+	/* The maximum precision allowed by JPEG 2000. */
+	JAS_UNUSED(sgnd);
+	return 38;
+#endif
+}
+
 static jas_image_cmpt_t *jas_image_cmpt_create(int_fast32_t tlx,
   int_fast32_t tly, int_fast32_t hstep, int_fast32_t vstep,
   int_fast32_t width, int_fast32_t height, uint_fast16_t depth, bool sgnd,
@@ -339,9 +353,11 @@ static jas_image_cmpt_t *jas_image_cmpt_create(int_fast32_t tlx,
 	  inmem
 	  );
 
-	if (depth < 1U + sgnd) {
+	if (depth < 1U + sgnd || depth > jas_image_maxprec(sgnd)) {
 		/* we need at least 1 bit for unsigned samples and 2
 		   bits for signed samples */
+		jas_logerrorf("unsupported component precision (%u)\n",
+		  JAS_CAST(unsigned, depth));
 		return NULL;
 	}
 
@@ -521,7 +537,7 @@ int jas_image_readcmpt(jas_image_t *image, unsigned cmptno, jas_image_coord_t x,
 	jas_image_cmpt_t *cmpt;
 	jas_image_coord_t i;
 	jas_image_coord_t j;
-	jas_seqent_t v;
+	uint_least64_t v;
 	int c;
 	jas_seqent_t *dr;
 	jas_seqent_t *d;
@@ -624,7 +640,7 @@ int jas_image_writecmpt(jas_image_t *image, unsigned cmptno,
 	jas_image_cmpt_t *cmpt;
 	jas_image_coord_t i;
 	jas_image_coord_t j;
-	jas_seqent_t v;
+	uint_least64_t v;
 	int c;
 
 	JAS_LOGDEBUGF(100, "jas_image_writecmpt(%p, %d, %ld, %ld, %ld, %ld, %p)\n",
@@ -1036,21 +1052,31 @@ const jas_image_fmtinfo_t *jas_image_lookupfmtbyname(const char *name)
 	return 0;
 }
 
-static uint_fast32_t inttobits(jas_seqent_t v, unsigned prec, bool sgnd)
+/* Convert a sample value to its code (i.e., its representation in the
+  component's storage).  For a signed sample, the code is the two's
+  complement representation of the value. */
+static uint_least64_t inttobits(jas_seqent_t v, unsigned prec, bool sgnd)
 {
-	uint_fast32_t ret;
+	assert(prec >= 1 && prec <= 38);
 	assert(v >= 0 || sgnd);
-	ret = ((sgnd && v < 0) ? (JAS_POW2_X(jas_seqent_t, prec) + v) : v) &
-	  JAS_ONES(prec);
-	return ret;
+	const uint_least64_t modulus = JAS_CAST(uint_least64_t, 1) << prec;
+	const int_least64_t code = (sgnd && v < 0) ?
+	  JAS_CAST(int_least64_t, modulus) + v : v;
+	return JAS_CAST(uint_least64_t, code) & (modulus - 1);
 }
 
-static jas_seqent_t bitstoint(uint_fast32_t v, unsigned prec, bool sgnd)
+/* Convert a code (i.e., the representation of a sample in the
+  component's storage) to the sample value. */
+static jas_seqent_t bitstoint(uint_least64_t v, unsigned prec, bool sgnd)
 {
-	jas_seqent_t ret;
-	v &= JAS_ONES(prec);
-	ret = (sgnd && (v & (1 << (prec - 1)))) ? (v - (1 << prec)) : v;
-	return ret;
+	assert(prec >= 1 && prec <= 38);
+	const uint_least64_t modulus = JAS_CAST(uint_least64_t, 1) << prec;
+	const uint_least64_t value = v & (modulus - 1);
+	if (sgnd && (value & (modulus >> 1))) {
+		return JAS_CAST(jas_seqent_t, JAS_CAST(int_least64_t, value) -
+		  JAS_CAST(int_least64_t, modulus));
+	}
+	return JAS_CAST(jas_seqent_t, value);
 }
 
 static void jas_image_setbbox(jas_image_t *image)
@@ -1209,7 +1235,7 @@ int jas_image_depalettize(jas_image_t *image, unsigned cmptno,
 int jas_image_readcmptsample(jas_image_t *image, unsigned cmptno, unsigned x, unsigned y)
 {
 	jas_image_cmpt_t *cmpt;
-	uint_fast32_t v;
+	uint_least64_t v;
 	int c;
 
 	cmpt = image->cmpts_[cmptno];
@@ -1232,7 +1258,7 @@ void jas_image_writecmptsample(jas_image_t *image, unsigned cmptno, unsigned x, 
   int_fast32_t v)
 {
 	jas_image_cmpt_t *cmpt;
-	uint_fast32_t t;
+	uint_least64_t t;
 	int c;
 
 	cmpt = image->cmpts_[cmptno];
@@ -1249,6 +1275,71 @@ void jas_image_writecmptsample(jas_image_t *image, unsigned cmptno, unsigned x, 
 		}
 		t <<= 8;
 	}
+}
+
+/* Test if a value can be represented by a sample of a component. */
+static bool jas_image_cmpt_valueisvalid(const jas_image_cmpt_t *cmpt,
+  jas_seqent_t value)
+{
+	const int_least64_t modulus = JAS_CAST(int_least64_t, 1) << cmpt->prec_;
+	if (cmpt->sgnd_) {
+		return value >= -(modulus / 2) && value < modulus / 2;
+	}
+	return value >= 0 && value < modulus;
+}
+
+int jas_image_getcmptsample(jas_image_t *image, unsigned cmptno,
+  jas_image_coord_t x, jas_image_coord_t y, jas_seqent_t *value)
+{
+	if (cmptno >= image->numcmpts_) {
+		return -1;
+	}
+	const jas_image_cmpt_t *const cmpt = image->cmpts_[cmptno];
+	if (x < 0 || x >= cmpt->width_ || y < 0 || y >= cmpt->height_) {
+		return -1;
+	}
+	if (jas_stream_seek(cmpt->stream_, (cmpt->width_ * y + x) * cmpt->cps_,
+	  SEEK_SET) < 0) {
+		return -1;
+	}
+	uint_least64_t code = 0;
+	for (unsigned k = cmpt->cps_; k > 0; --k) {
+		const int c = jas_stream_getc(cmpt->stream_);
+		if (c == EOF) {
+			return -1;
+		}
+		code = (code << 8) | JAS_CAST(unsigned, c & 0xff);
+	}
+	*value = bitstoint(code, cmpt->prec_, cmpt->sgnd_);
+	return 0;
+}
+
+int jas_image_setcmptsample(jas_image_t *image, unsigned cmptno,
+  jas_image_coord_t x, jas_image_coord_t y, jas_seqent_t value)
+{
+	if (cmptno >= image->numcmpts_) {
+		return -1;
+	}
+	const jas_image_cmpt_t *const cmpt = image->cmpts_[cmptno];
+	if (x < 0 || x >= cmpt->width_ || y < 0 || y >= cmpt->height_) {
+		return -1;
+	}
+	if (!jas_image_cmpt_valueisvalid(cmpt, value)) {
+		return -1;
+	}
+	if (jas_stream_seek(cmpt->stream_, (cmpt->width_ * y + x) * cmpt->cps_,
+	  SEEK_SET) < 0) {
+		return -1;
+	}
+	const uint_least64_t code = inttobits(value, cmpt->prec_, cmpt->sgnd_);
+	for (unsigned k = cmpt->cps_; k > 0; --k) {
+		const unsigned char c =
+		  JAS_CAST(unsigned char, (code >> (8 * (k - 1))) & 0xff);
+		if (jas_stream_putc(cmpt->stream_, c) == EOF) {
+			return -1;
+		}
+	}
+	return 0;
 }
 
 int jas_image_getcmptbytype(const jas_image_t *image,
