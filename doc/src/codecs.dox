@@ -257,6 +257,13 @@ The JPC decoder supports the following special options:
   - `maxpkts=$n`.
     Set the maximum number of packets to decode to `$n`.
 
+  - `max_tile_comps=$n`.
+    Set the maximum number of tile-components that are permitted
+    in a code stream to be decoded to `$n`.
+    The number of tile-components is the number of tiles times
+    the number of components.
+    A value of zero (the default) means that there is no limit.
+
 The following generic options are supported:
 
   - `debug`

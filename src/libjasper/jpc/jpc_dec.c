@@ -310,6 +310,7 @@ typedef enum {
 	OPT_MAXLYRS,
 	OPT_MAXPKTS,
 	OPT_MAXSAMPLES,
+	OPT_MAXTILECOMPS,
 	OPT_DEBUG
 } optid_t;
 
@@ -317,6 +318,7 @@ static const jas_taginfo_t decopts[] = {
 	{OPT_MAXLYRS, "maxlyrs"},
 	{OPT_MAXPKTS, "maxpkts"},
 	{OPT_MAXSAMPLES, "max_samples"},
+	{OPT_MAXTILECOMPS, "max_tile_comps"},
 	{OPT_DEBUG, "debug"},
 	{-1, 0}
 };
@@ -336,6 +338,7 @@ static jpc_dec_importopts_t *jpc_dec_opts_create(const char *optstr)
 	opts->maxlyrs = JPC_MAXLYRS;
 	opts->maxpkts = -1;
 	opts->max_samples = jas_get_dec_default_max_samples();
+	opts->max_tile_comps = 0;
 
 	if (!(tvp = jas_tvparser_create(optstr ? optstr : ""))) {
 		goto error;
@@ -355,6 +358,10 @@ static jpc_dec_importopts_t *jpc_dec_opts_create(const char *optstr)
 			break;
 		case OPT_MAXSAMPLES:
 			opts->max_samples = strtoull(jas_tvparser_getval(tvp), 0, 10);
+			break;
+		case OPT_MAXTILECOMPS:
+			opts->max_tile_comps = strtoull(jas_tvparser_getval(tvp), 0,
+			  10);
 			break;
 		default:
 			jas_logwarnf("warning: ignoring invalid option %s\n",
@@ -1359,20 +1366,6 @@ static int jpc_dec_process_siz(jpc_dec_t *dec, jpc_ms_t *ms)
 	size_t num_samples;
 	size_t num_samples_delta;
 
-	size_t total_samples;
-	if (!jas_safe_size_mul(siz->width, siz->height, &total_samples) ||
-	    (dec->max_samples > 0 && total_samples > dec->max_samples)) {
-		jas_logerrorf("image too large\n");
-		return -1;
-	}
-
-	size_t tile_samples;
-	if (!jas_safe_size_mul(siz->tilewidth, siz->tileheight, &tile_samples) ||
-	    (dec->max_samples > 0 && tile_samples > dec->max_samples)) {
-		jas_logerrorf("tile too large\n");
-		return -1;
-	}
-
 	dec->xstart = siz->xoff;
 	dec->ystart = siz->yoff;
 	dec->xend = siz->width;
@@ -1434,19 +1427,16 @@ static int jpc_dec_process_siz(jpc_dec_t *dec, jpc_ms_t *ms)
 	  size > INT_MAX) {
 		return -1;
 	}
-	if (dec->max_samples > 0 && size > dec->max_samples / 16 / 16) {
-		/* avoid Denial of Service by a malicious input file
-		   with millions of tiny tiles; if max_samples is
-		   configured, then assume the tiles are at least
-		   16x16, and don't allow more than this number of
-		   tiles */
-		return -1;
-	}
-	if (dec->max_samples > 0 && size > dec->max_samples / dec->numcomps / 16) {
-		/* another DoS check: since each tile allocates an
-		   array of components, this check attempts to catch
-		   excessive tile*component numbers */
-		return -1;
+	if (dec->max_tile_comps > 0) {
+		/* Every tile contains every component. */
+		size_t num_tile_comps;
+		if (!jas_safe_size_mul(size, dec->numcomps, &num_tile_comps) ||
+		  num_tile_comps > dec->max_tile_comps) {
+			jas_logerrorf("number of tiles (%zu) times number of "
+			  "components (%u) exceeds max_tile_comps (%zu)\n", size,
+			  dec->numcomps, dec->max_tile_comps);
+			return -1;
+		}
 	}
 	dec->numtiles = size;
 	JAS_LOGDEBUGF(10, "numtiles = %d; numhtiles = %d; numvtiles = %d;\n",
@@ -2171,6 +2161,7 @@ static jpc_dec_t *jpc_dec_create(jpc_dec_importopts_t *impopts, jas_stream_t *in
 	dec->ppmstab = 0;
 	dec->curtileendoff = 0;
 	dec->max_samples = impopts->max_samples;
+	dec->max_tile_comps = impopts->max_tile_comps;
 
 	if (jas_get_debug_level() >= 1) {
 		jas_logdebugf(1, "debug %d\n", jas_get_debug_level());

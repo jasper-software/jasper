@@ -649,6 +649,9 @@ typedef struct {
 
 	size_t max_samples;
 
+	/* The maximum number of tile-components (0 means no limit). */
+	size_t max_tile_comps;
+
 } jpc_dec_t;
 
 /* Decoder options. */
@@ -665,6 +668,9 @@ typedef struct {
 	int maxpkts;
 
 	size_t max_samples;
+
+	/* The maximum number of tile-components (0 means no limit). */
+	size_t max_tile_comps;
 
 } jpc_dec_importopts_t;
 
