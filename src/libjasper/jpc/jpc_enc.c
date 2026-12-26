@@ -2265,6 +2265,7 @@ static jpc_enc_rlvl_t *rlvl_create(jpc_enc_rlvl_t *rlvl, jpc_enc_cp_t *cp,
 	uint_fast32_t tlprctly;
 	uint_fast32_t brprcbrx;
 	uint_fast32_t brprcbry;
+	jas_safeui32_t numprcs;
 	uint_fast16_t bandno;
 	jpc_enc_band_t *band;
 
@@ -2314,7 +2315,14 @@ static jpc_enc_rlvl_t *rlvl_create(jpc_enc_rlvl_t *rlvl, jpc_enc_cp_t *cp,
 	brprcbry = JPC_CEILTOMULTPOW2(rlvl->bry, rlvl->prcheightexpn);
 	rlvl->numhprcs = JPC_FLOORDIVPOW2(brprcbrx - tlprctlx, rlvl->prcwidthexpn);
 	rlvl->numvprcs = JPC_FLOORDIVPOW2(brprcbry - tlprctly, rlvl->prcheightexpn);
-	rlvl->numprcs = rlvl->numhprcs * rlvl->numvprcs;
+	numprcs = jas_safeui32_mul(jas_safeui32_from_intmax(rlvl->numhprcs),
+	  jas_safeui32_from_intmax(rlvl->numvprcs));
+	if (!jas_safeui32_is_valid(numprcs)) {
+		jas_logerrorf("too many precincts (%d x %d)\n", rlvl->numhprcs,
+		  rlvl->numvprcs);
+		goto error;
+	}
+	rlvl->numprcs = jas_safeui32_get_value(numprcs);
 
 	if (!(rlvl->bands = jas_alloc2(rlvl->numbands, sizeof(jpc_enc_band_t)))) {
 		goto error;

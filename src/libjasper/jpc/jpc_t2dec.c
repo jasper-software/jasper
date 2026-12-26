@@ -94,7 +94,7 @@ static long jpc_dec_lookahead(jas_stream_t *in);
 static int jpc_getcommacode(jpc_bitstream_t *in);
 static int jpc_getnumnewpasses(jpc_bitstream_t *in);
 static int jpc_dec_decodepkt(jpc_dec_t *dec, jas_stream_t *pkthdrstream, jas_stream_t *in, int compno, int lvlno,
-  int prcno, unsigned lyrno);
+  unsigned prcno, unsigned lyrno);
 
 /******************************************************************************\
 * Code.
@@ -150,7 +150,7 @@ static int jpc_getnumnewpasses(jpc_bitstream_t *in)
 }
 
 static int jpc_dec_decodepkt(jpc_dec_t *dec, jas_stream_t *pkthdrstream, jas_stream_t *in, int compno, int rlvlno,
-  int prcno, unsigned lyrno)
+  unsigned prcno, unsigned lyrno)
 {
 	jpc_bitstream_t *inb;
 	jpc_dec_tcomp_t *tcomp;

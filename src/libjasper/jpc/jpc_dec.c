@@ -704,6 +704,7 @@ static int jpc_dec_tileinit(jpc_dec_t *dec, jpc_dec_tile_t *tile)
 	uint_fast32_t tlprcystart;
 	uint_fast32_t brprcxend;
 	uint_fast32_t brprcyend;
+	jas_safeui32_t numprcs;
 	uint_fast32_t tlcbgxstart;
 	uint_fast32_t tlcbgystart;
 	uint_fast32_t brcbgxend;
@@ -804,7 +805,16 @@ static int jpc_dec_tileinit(jpc_dec_t *dec, jpc_dec_tile_t *tile)
 			  rlvl->prcwidthexpn;
 			rlvl->numvprcs = (brprcyend - tlprcystart) >>
 			  rlvl->prcheightexpn;
-			rlvl->numprcs = rlvl->numhprcs * rlvl->numvprcs;
+			numprcs = jas_safeui32_mul(
+			  jas_safeui32_from_ulong(rlvl->numhprcs),
+			  jas_safeui32_from_ulong(rlvl->numvprcs));
+			if (!jas_safeui32_is_valid(numprcs)) {
+				jas_logerrorf("too many precincts (%u x %u)\n",
+				  rlvl->numhprcs, rlvl->numvprcs);
+				retval = -1;
+				goto done;
+			}
+			rlvl->numprcs = jas_safeui32_get_value(numprcs);
 
 			if (jas_get_debug_level() >= 10) {
 				jas_logdebugf(10,
@@ -814,14 +824,6 @@ static int jpc_dec_tileinit(jpc_dec_t *dec, jpc_dec_tile_t *tile)
 				  compno, rlvlno, rlvl->xstart, rlvl->ystart, rlvl->xend,
 				  rlvl->yend, rlvl->prcwidthexpn, rlvl->prcheightexpn,
 				  rlvl->numhprcs, rlvl->numvprcs, rlvl->numprcs);
-			}
-
-			if (rlvl->numprcs >= 64 * 1024) {
-				/* avoid out-of-memory due to
-				   malicious file; this limit is
-				   rather arbitrary; "good" files I
-				   have seen have values 1..12 */
-				return -1;
 			}
 
 			if (rlvl->xstart >= rlvl->xend || rlvl->ystart >= rlvl->yend) {
