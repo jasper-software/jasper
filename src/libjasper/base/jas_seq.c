@@ -216,7 +216,8 @@ int jas_seq2d_bindsub(jas_matrix_t *s, jas_matrix_t *s1, jas_matind_t xstart,
   jas_matind_t ystart, jas_matind_t xend, jas_matind_t yend)
 {
 	if (xstart < s1->xstart_ || ystart < s1->ystart_ ||
-	    xend > s1->xend_ || yend > s1->yend_) {
+	    xend > s1->xend_ || yend > s1->yend_ ||
+	    xstart > xend || ystart > yend) {
 		return -1;
 	}
 	return jas_matrix_bindsub(s, s1, ystart - s1->ystart_,
@@ -228,6 +229,27 @@ int jas_matrix_bindsub(jas_matrix_t *mat0, jas_matrix_t *mat1,
 {
 	jas_matind_t i;
 
+	/*
+	The submatrix must lie within mat1, but it may be empty (i.e., r1 may
+	be r0 - 1, and c1 may be c0 - 1).
+	*/
+	JAS_ASSERT_ALWAYS(mat0 != mat1);
+	JAS_ASSERT_ALWAYS(r0 >= 0 && c0 >= 0 && r1 >= r0 - 1 && c1 >= c0 - 1 &&
+	  r1 < mat1->numrows_ && c1 < mat1->numcols_);
+
+	/*
+	Allocate the new row pointers before releasing any storage, so that
+	mat0 is not changed if the allocation fails.
+	*/
+	const jas_matind_t numrows = r1 - r0 + 1;
+	jas_seqent_t **rows;
+	if (!(rows = jas_alloc2(numrows, sizeof(jas_seqent_t *)))) {
+		return -1;
+	}
+	for (i = 0; i < numrows; ++i) {
+		rows[i] = mat1->rows_[r0 + i] + c0;
+	}
+
 	if (mat0->data_) {
 		if (!(mat0->flags_ & JAS_MATRIX_REF)) {
 			jas_free(mat0->data_);
@@ -237,19 +259,12 @@ int jas_matrix_bindsub(jas_matrix_t *mat0, jas_matrix_t *mat1,
 	}
 	if (mat0->rows_) {
 		jas_free(mat0->rows_);
-		mat0->rows_ = 0;
 	}
+	mat0->rows_ = rows;
 	mat0->flags_ |= JAS_MATRIX_REF;
-	mat0->numrows_ = r1 - r0 + 1;
+	mat0->numrows_ = numrows;
 	mat0->numcols_ = c1 - c0 + 1;
 	mat0->maxrows_ = mat0->numrows_;
-	if (!(mat0->rows_ = jas_alloc2(mat0->maxrows_, sizeof(jas_seqent_t *)))) {
-		return -1;
-	}
-
-	for (i = 0; i < mat0->numrows_; ++i) {
-		mat0->rows_[i] = mat1->rows_[r0 + i] + c0;
-	}
 
 	mat0->xstart_ = mat1->xstart_ + c0;
 	mat0->ystart_ = mat1->ystart_ + r0;

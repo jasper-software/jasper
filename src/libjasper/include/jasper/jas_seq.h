@@ -336,6 +336,31 @@ int jas_matrix_output(jas_matrix_t *matrix, FILE *out);
 /*!
 @brief
 Create a matrix that references part of another matrix.
+
+@param mat0
+The matrix that is to reference the submatrix.
+@param mat1
+The matrix containing the submatrix.
+@param r0
+The index of the first row of the submatrix.
+@param c0
+The index of the first column of the submatrix.
+@param r1
+The index of the last row of the submatrix.
+@param c1
+The index of the last column of the submatrix.
+
+@details
+The submatrix consists of rows r0 to r1 and columns c0 to c1 (inclusive)
+of mat1.
+The submatrix must lie within mat1, but it may be empty (i.e., r1 may be
+r0 - 1, and c1 may be c0 - 1).
+The matrices mat0 and mat1 must be distinct.
+These preconditions are always checked (with JAS_ASSERT_ALWAYS).
+
+@returns
+On success, zero is returned.
+If memory cannot be allocated, -1 is returned and mat0 is not changed.
 */
 JAS_EXPORT
 int jas_matrix_bindsub(jas_matrix_t *mat0, jas_matrix_t *mat1, jas_matind_t r0,
@@ -625,6 +650,15 @@ static inline bool jas_seq2d_empty(const jas_seq2d_t *s)
 /*!
 @brief
 Initialize a sequence to reference a subsequence of another sequence.
+
+@details
+The subsequence consists of the elements with x coordinates from xstart
+to xend - 1 and y coordinates from ystart to yend - 1.
+
+@returns
+On success, zero is returned.
+If the subsequence does not lie within s1, or memory cannot be allocated,
+-1 is returned.
 */
 JAS_EXPORT
 int jas_seq2d_bindsub(jas_matrix_t *s, jas_matrix_t *s1, jas_matind_t xstart,
