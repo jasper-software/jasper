@@ -180,6 +180,25 @@ static jpc_dec_t *jpc_dec_create(jpc_dec_importopts_t *impopts,
   jas_stream_t *in);
 static void jpc_dec_destroy(jpc_dec_t *dec);
 static void jpc_dequantize(jas_matrix_t *x, jpc_fix_t absstepsize);
+/*
+Undo the ROI scaling (i.e., the scaling of the max-shift method of ROI
+coding) of the coefficients of a band.
+The matrix x holds the coefficients of the band (as produced by tier-1
+decoding), and numbps is the number of magnitude bit planes of the band.
+The parameter roishift is the ROI shift used for the band in tier-1
+decoding, and bgshift is the amount by which the ROI shift specified in
+the code stream exceeds roishift (since tier-1 decoding can only handle
+a limited number of bit planes, some of the least-significant bit planes
+of the background coefficients may not have been decoded).
+A coefficient with a magnitude of at least 2^roishift is an ROI
+coefficient, and its magnitude is shifted right by roishift.
+Every other coefficient is a background coefficient, and its magnitude
+is shifted left by bgshift, except that any bits of the result at or
+above bit position numbps are discarded (with a warning).
+A negative value of roishift is treated as zero (with a warning).
+Preconditions: bgshift is nonnegative, and roishift + numbps is at most
+JPC_PREC - 1.
+*/
 static void jpc_undo_roi(jas_matrix_t *x, int roishift, int bgshift, unsigned numbps);
 static jpc_fix_t jpc_calcabsstepsize(unsigned stepsize, unsigned numbits);
 static int jpc_dec_tiledecode(jpc_dec_t *dec, jpc_dec_tile_t *tile);
@@ -2130,11 +2149,12 @@ static void jpc_dequantize(jas_matrix_t *x, jpc_fix_t absstepsize)
 
 static void jpc_undo_roi(jas_matrix_t *x, int roishift, int bgshift, unsigned numbps)
 {
-	int thresh;
 	jpc_fix_t val;
 	jpc_fix_t mag;
 	bool warn;
-	uint_fast32_t mask;
+
+	assert(bgshift >= 0);
+	assert(roishift + JAS_CAST(int, numbps) <= JPC_PREC - 1);
 
 	if (roishift < 0) {
 		/* We could instead return an error here. */
@@ -2146,7 +2166,21 @@ static void jpc_undo_roi(jas_matrix_t *x, int roishift, int bgshift, unsigned nu
 	if (roishift == 0 && bgshift == 0) {
 		return;
 	}
-	thresh = 1 << roishift;
+
+	/*
+	Only the keepbits least-significant bits of the magnitude of a
+	background coefficient can survive the shift by bgshift (since any
+	bits of the result at or above bit position numbps are discarded).
+	The magnitude of a background coefficient is less than 2^roishift.
+	So, bits need to be discarded before the shift only if keepbits is
+	less than roishift (in which case keepmask can be computed without
+	overflow).
+	*/
+	const unsigned keepbits = (JAS_CAST(unsigned, bgshift) < numbps) ?
+	  (numbps - JAS_CAST(unsigned, bgshift)) : 0;
+	const bool clip = keepbits < JAS_CAST(unsigned, roishift);
+	const jpc_fix_t keepmask = clip ?
+	  ((JAS_CAST(jpc_fix_t, 1) << keepbits) - 1) : 0;
 
 	warn = false;
 
@@ -2157,25 +2191,32 @@ static void jpc_undo_roi(jas_matrix_t *x, int roishift, int bgshift, unsigned nu
 		for (jas_matind_t j = 0; j < width; ++j, ++p) {
 			val = *p;
 			mag = JAS_ABS(val);
-			if (mag >= thresh) {
+			if (mag >> roishift) {
 				/* We are dealing with ROI data. */
 				mag >>= roishift;
 				val = (val < 0) ? (-mag) : mag;
 				*p = val;
 			} else {
 				/* We are dealing with non-ROI (i.e., background) data. */
-				mag <<= bgshift;
-				mask = (JAS_CAST(uint_fast32_t, 1) << numbps) - 1;
 				/* Perform a basic sanity check on the sample value. */
 				/* Some implementations write garbage in the unused
 				  most-significant bit planes introduced by ROI shifting.
 				  Here we ensure that any such bits are masked off. */
-				if (mag & (~mask)) {
+				if (clip && (mag >> keepbits)) {
 					if (!warn) {
 						jas_logwarnf("warning: possibly corrupt code stream\n");
 						warn = true;
 					}
-					mag &= mask;
+					mag &= keepmask;
+				}
+				/*
+				If the magnitude is nonzero, keepbits is at least one and
+				roishift is at least one.  So, bgshift is less than numbps,
+				numbps is at most JPC_PREC - 2, and the result of the shift
+				is less than 2^numbps (i.e., the shift cannot overflow).
+				*/
+				if (mag) {
+					mag <<= bgshift;
 				}
 				val = (val < 0) ? (-mag) : mag;
 				*p = val;
