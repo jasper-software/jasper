@@ -1,4 +1,4 @@
-4.3.0 (XXXX-XX-XX)
+4.3.0 (2026-12-27)
 ==================
 
 NOTE:
@@ -65,6 +65,9 @@ Bug fixes:
   - Fixed the validation of PPM and PPT marker segments (#437).
   - Fixed the decoding of bands with no magnitude bit planes, which
     caused undefined behavior (#451).
+  - Fixed undefined behavior, and results that depended on the
+    platform, in the decoder's handling of ROI coding (e.g., for code
+    streams with a large ROI shift) (#421).
   - Fixed an integer overflow in the computation of the buffer size for
     the wavelet transforms, and stopped ignoring failures of the
     wavelet transforms.
