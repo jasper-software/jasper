@@ -110,6 +110,7 @@ static int ras_getdata(jas_stream_t *in, ras_hdr_t *hdr, ras_cmap_t *cmap,
 static int ras_getdatastd(jas_stream_t *in, ras_hdr_t *hdr, ras_cmap_t *cmap,
   jas_image_t *image);
 static int ras_getcmap(jas_stream_t *in, ras_hdr_t *hdr, ras_cmap_t *cmap);
+static jas_safeui64_t ras_getrowsize(const ras_hdr_t *hdr);
 
 /******************************************************************************\
 * Option parsing.
@@ -219,10 +220,25 @@ jas_image_t *ras_decode(jas_stream_t *in, const char *optstr)
 		goto error;
 	}
 
+	const jas_safeui64_t rowsize = ras_getrowsize(&hdr);
+	if (!jas_safeui64_is_valid(rowsize)) {
+		jas_logerrorf("image too large\n");
+		goto error;
+	}
+
 	/* In the case of the old format, do not rely on the length field
 	being properly specified.  Calculate the quantity from scratch. */
 	if (hdr.type == RAS_TYPE_OLD) {
-		hdr.length = RAS_ROWSIZE(&hdr) * hdr.height;
+		/* length = rowsize * height */
+		const jas_safeui64_t length = jas_safeui64_mul(
+		  rowsize,
+		  jas_safeui64_from_intmax(hdr.height));
+		if (!jas_safeui64_is_valid(length) ||
+		  jas_safeui64_get_value(length) > INT_FAST32_MAX) {
+			jas_logerrorf("image data too large\n");
+			goto error;
+		}
+		hdr.length = JAS_CAST(int_fast32_t, jas_safeui64_get_value(length));
 	}
 
 	/* Calculate some quantities needed for creation of the image
@@ -333,13 +349,13 @@ static int ras_getdata(jas_stream_t *in, ras_hdr_t *hdr, ras_cmap_t *cmap,
 static int ras_getdatastd(jas_stream_t *in, ras_hdr_t *hdr, ras_cmap_t *cmap,
   jas_image_t *image)
 {
-	int pad;
 	int nz;
-	int z;
+	/* The bit accumulator, which holds up to depth + 7 bits. */
+	uint_least64_t z;
 	int c;
 	int y;
 	int x;
-	int v;
+	uint_least32_t v;
 	jas_matrix_t *data[3];
 
 	/* Note: This function does not properly handle images with a colormap. */
@@ -358,7 +374,17 @@ static int ras_getdatastd(jas_stream_t *in, ras_hdr_t *hdr, ras_cmap_t *cmap,
 		}
 	}
 
-	pad = RAS_ROWSIZE(hdr) - (hdr->width * hdr->depth + 7) / 8;
+	/* pad = rowsize - (width * depth + 7) / 8 */
+	const jas_safeui64_t pad = jas_safeui64_sub(
+	  ras_getrowsize(hdr),
+	  jas_safeui64_div(
+	    jas_safeui64_add(
+	      jas_safeui64_mul(
+	        jas_safeui64_from_intmax(hdr->width),
+	        jas_safeui64_from_intmax(hdr->depth)),
+	      jas_safeui64_from_intmax(7)),
+	    jas_safeui64_from_intmax(8)));
+	assert(jas_safeui64_is_valid(pad));
 
 	for (y = 0; y < hdr->height; y++) {
 		nz = 0;
@@ -368,11 +394,12 @@ static int ras_getdatastd(jas_stream_t *in, ras_hdr_t *hdr, ras_cmap_t *cmap,
 				if ((c = jas_stream_getc(in)) == EOF) {
 					goto error;
 				}
-				z = (z << 8) | c;
+				z = (z << 8) | JAS_CAST(unsigned, c);
 				nz += 8;
 			}
 
-			v = (z >> (nz - hdr->depth)) & RAS_ONES(hdr->depth);
+			v = JAS_CAST(uint_least32_t,
+			  (z >> (nz - hdr->depth)) & RAS_ONES(hdr->depth));
 			z &= RAS_ONES(nz - hdr->depth);
 			nz -= hdr->depth;
 
@@ -384,7 +411,7 @@ static int ras_getdatastd(jas_stream_t *in, ras_hdr_t *hdr, ras_cmap_t *cmap,
 				jas_matrix_setv(data[0], x, (v));
 			}
 		}
-		if (pad) {
+		if (jas_safeui64_get_value(pad)) {
 			if ((c = jas_stream_getc(in)) == EOF) {
 				goto error;
 			}
@@ -498,7 +525,7 @@ static int ras_gethdr(jas_stream_t *in, ras_hdr_t *hdr)
 
 static int ras_getint(jas_stream_t *in, int_fast32_t *val)
 {
-	int_fast32_t x;
+	uint_least32_t x;
 	int c;
 	int i;
 
@@ -507,9 +534,29 @@ static int ras_getint(jas_stream_t *in, int_fast32_t *val)
 		if ((c = jas_stream_getc(in)) == EOF) {
 			return -1;
 		}
-		x = (x << 8) | (c & 0xff);
+		x = (x << 8) | JAS_CAST(unsigned, c & 0xff);
 	}
 
-	*val = x;
+	/* Interpret the value as a 32-bit two's complement integer. */
+	*val = (x & 0x80000000) ? -JAS_CAST(int_fast32_t, 0xffffffff - x) - 1 :
+	  JAS_CAST(int_fast32_t, x);
 	return 0;
+}
+
+/*
+Get the size (in bytes) of a row of image data, including padding.
+Each row is padded to a multiple of 16 bits.
+*/
+static jas_safeui64_t ras_getrowsize(const ras_hdr_t *hdr)
+{
+	/* rowsize = ((width * depth + 15) / 16) * 2 */
+	return jas_safeui64_mul(
+	  jas_safeui64_div(
+	    jas_safeui64_add(
+	      jas_safeui64_mul(
+	        jas_safeui64_from_intmax(hdr->width),
+	        jas_safeui64_from_intmax(hdr->depth)),
+	      jas_safeui64_from_intmax(15)),
+	    jas_safeui64_from_intmax(16)),
+	  jas_safeui64_from_intmax(2));
 }
