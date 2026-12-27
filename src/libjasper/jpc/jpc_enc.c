@@ -973,6 +973,8 @@ jpc_enc_t *jpc_enc_create(jpc_enc_cp_t *cp, jas_stream_t *out, jas_image_t *imag
 error:
 
 	if (enc) {
+		/* The caller retains ownership of cp if this function fails. */
+		enc->cp = 0;
 		jpc_enc_destroy(enc);
 	}
 	return 0;
@@ -1028,6 +1030,7 @@ static int jpc_enc_encodemainhdr(jpc_enc_t *enc)
 	uint_fast16_t rlvlno;
 	uint_fast16_t analgain;
 	jpc_fix_t absstepsize;
+	int ret;
 	jpc_com_t *com;
 
 	cp = enc->cp;
@@ -1062,8 +1065,10 @@ static int jpc_enc_encodemainhdr(jpc_enc_t *enc)
 	siz->tilewidth = cp->tilewidth;
 	siz->tileheight = cp->tileheight;
 	siz->numcomps = cp->numcmpts;
-	siz->comps = jas_alloc2(siz->numcomps, sizeof(jpc_sizcomp_t));
-	assert(siz->comps);
+	if (!(siz->comps = jas_alloc2(siz->numcomps, sizeof(jpc_sizcomp_t)))) {
+		jas_logerrorf("cannot allocate memory for SIZ marker\n");
+		return -1;
+	}
 	for (i = 0; i < JAS_CAST(int, cp->numcmpts); ++i) {
 		siz->comps[i].prec = cp->ccps[i].prec;
 		siz->comps[i].sgnd = cp->ccps[i].sgnd;
@@ -1113,7 +1118,10 @@ static int jpc_enc_encodemainhdr(jpc_enc_t *enc)
 	tcp = &cp->tcp;
 	tccp = &cp->tccp;
 	for (cmptno = 0; cmptno < cp->numcmpts; ++cmptno) {
-		tsfb = jpc_cod_gettsfb(tccp->qmfbid, tccp->maxrlvls - 1);
+		if (!(tsfb = jpc_cod_gettsfb(tccp->qmfbid, tccp->maxrlvls - 1))) {
+			jas_logerrorf("cannot create TSFB\n");
+			return -1;
+		}
 		/*
 		Only the orientation and synthesis energy weight of each band are
 		used below, and these do not depend on the region passed to
@@ -1185,12 +1193,16 @@ static int jpc_enc_encodemainhdr(jpc_enc_t *enc)
 	qcd->compparms.numstepsizes = cp->ccps[0].numstepsizes;
 	qcd->compparms.numguard = cp->tccp.numgbits;
 	qcd->compparms.stepsizes = cp->ccps[0].stepsizes;
-	if (jpc_putms(enc->out, enc->cstate, enc->mrk)) {
+	ret = jpc_putms(enc->out, enc->cstate, enc->mrk);
+	/*
+	We do not want the step size array to be freed (even if an error
+	occurred)!
+	*/
+	qcd->compparms.stepsizes = 0;
+	if (ret) {
 		jas_logerrorf("cannot write marker\n");
 		return -1;
 	}
-	/* We do not want the step size array to be freed! */
-	qcd->compparms.stepsizes = 0;
 	jpc_ms_destroy(enc->mrk);
 	enc->mrk = 0;
 
@@ -1207,12 +1219,16 @@ static int jpc_enc_encodemainhdr(jpc_enc_t *enc)
 		qcc->compparms.numstepsizes = cp->ccps[cmptno].numstepsizes;
 		qcc->compparms.numguard = cp->tccp.numgbits;
 		qcc->compparms.stepsizes = cp->ccps[cmptno].stepsizes;
-		if (jpc_putms(enc->out, enc->cstate, enc->mrk)) {
+		ret = jpc_putms(enc->out, enc->cstate, enc->mrk);
+		/*
+		We do not want the step size array to be freed (even if an error
+		occurred)!
+		*/
+		qcc->compparms.stepsizes = 0;
+		if (ret) {
 			jas_logerrorf("cannot write marker\n");
 			return -1;
 		}
-		/* We do not want the step size array to be freed! */
-		qcc->compparms.stepsizes = 0;
 		jpc_ms_destroy(enc->mrk);
 		enc->mrk = 0;
 	}
@@ -1494,10 +1510,16 @@ and other characteristics */
 				  JPC_QCX_SEQNT : JPC_QCX_NOQNT;
 				qcc->compparms.numstepsizes = comp->numstepsizes;
 				qcc->compparms.stepsizes = comp->stepsizes;
-				if (jpc_putms(enc->tmpstream, enc->cstate, enc->mrk)) {
+				const int ret = jpc_putms(enc->tmpstream, enc->cstate,
+				  enc->mrk);
+				/*
+				We do not want the step size array to be freed (even if an
+				error occurred)!
+				*/
+				qcc->compparms.stepsizes = 0;
+				if (ret) {
 					return -1;
 				}
-				qcc->compparms.stepsizes = 0;
 				jpc_ms_destroy(enc->mrk);
 				enc->mrk = 0;
 			}
