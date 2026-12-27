@@ -438,6 +438,10 @@ int jas_iccprof_save(jas_iccprof_t *prof, jas_stream_t *out)
 	jas_icctagtab_t *tagtab;
 
 	tagtab = &prof->tagtab;
+	if (tagtab->ents) {
+		jas_free(tagtab->ents);
+		tagtab->ents = 0;
+	}
 	if (!(tagtab->ents = jas_alloc2(prof->attrtab->numattrs,
 	  sizeof(jas_icctagtabent_t)))) {
 		goto error;
@@ -1496,12 +1500,7 @@ static unsigned jas_icclut8_getsize(const jas_iccattrval_t *attrval)
 
 static int jas_icclut8_output(jas_iccattrval_t *attrval, jas_stream_t *out)
 {
-	jas_icclut8_t *lut8 = &attrval->data.lut8;
-	lut8->clut = 0;
-	lut8->intabs = 0;
-	lut8->intabsbuf = 0;
-	lut8->outtabs = 0;
-	lut8->outtabsbuf = 0;
+	const jas_icclut8_t *lut8 = &attrval->data.lut8;
 	if (jas_stream_putc(out, lut8->numinchans) == EOF ||
 	  jas_stream_putc(out, lut8->numoutchans) == EOF ||
 	  jas_stream_putc(out, lut8->clutlen) == EOF ||
