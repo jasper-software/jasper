@@ -366,6 +366,7 @@ static jpc_enc_cp_t *cp_create(const char *optstr, jas_image_t *image)
 	int numilyrrates;
 	double *ilyrrates;
 	int i;
+	intmax_t v;
 	int tagid;
 	jpc_enc_tcp_t *tcp;
 	jpc_enc_tccp_t *tccp;
@@ -475,57 +476,103 @@ static jpc_enc_cp_t *cp_create(const char *optstr, jas_image_t *image)
 		switch (jas_taginfo_nonull(jas_taginfos_lookup(encopts,
 		  jas_tvparser_gettag(tvp)))->id) {
 		case OPT_DEBUG:
-			cp->debug = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < INT_MIN || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			cp->debug = JAS_CAST(int, v);
 			break;
 		case OPT_IMGAREAOFFX:
-			cp->imgareatlx = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < 0 || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			cp->imgareatlx = JAS_CAST(uint_fast32_t, v);
 			break;
 		case OPT_IMGAREAOFFY:
-			cp->imgareatly = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < 0 || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			cp->imgareatly = JAS_CAST(uint_fast32_t, v);
 			break;
 		case OPT_TILEGRDOFFX:
-			cp->tilegrdoffx = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < 0 || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			cp->tilegrdoffx = JAS_CAST(uint_fast32_t, v);
 			break;
 		case OPT_TILEGRDOFFY:
-			cp->tilegrdoffy = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < 0 || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			cp->tilegrdoffy = JAS_CAST(uint_fast32_t, v);
 			break;
 		case OPT_TILEWIDTH:
-			cp->tilewidth = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < 0 || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			cp->tilewidth = JAS_CAST(uint_fast32_t, v);
 			break;
 		case OPT_TILEHEIGHT:
-			cp->tileheight = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < 0 || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			cp->tileheight = JAS_CAST(uint_fast32_t, v);
 			break;
 		case OPT_PRCWIDTH:
-			i = atoi(jas_tvparser_getval(tvp));
-			if (i <= 0) {
-				jas_logerrorf("invalid precinct width (%d)\n", i);
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) || v <= 0 ||
+			  v > INT_MAX) {
+				jas_logerrorf("invalid precinct width (%s)\n",
+				  jas_tvparser_getval(tvp));
 				goto error;
 			}
-			prcwidthexpn = jpc_floorlog2(i);
+			prcwidthexpn = jpc_floorlog2(JAS_CAST(uint_fast32_t, v));
 			break;
 		case OPT_PRCHEIGHT:
-			i = atoi(jas_tvparser_getval(tvp));
-			if (i <= 0) {
-				jas_logerrorf("invalid precinct height (%d)\n", i);
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) || v <= 0 ||
+			  v > INT_MAX) {
+				jas_logerrorf("invalid precinct height (%s)\n",
+				  jas_tvparser_getval(tvp));
 				goto error;
 			}
-			prcheightexpn = jpc_floorlog2(i);
+			prcheightexpn = jpc_floorlog2(JAS_CAST(uint_fast32_t, v));
 			break;
 		case OPT_CBLKWIDTH:
-			i = atoi(jas_tvparser_getval(tvp));
-			if (i <= 0) {
-				jas_logerrorf("invalid code block width (%d)\n", i);
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) || v <= 0 ||
+			  v > INT_MAX) {
+				jas_logerrorf("invalid code block width (%s)\n",
+				  jas_tvparser_getval(tvp));
 				goto error;
 			}
-			tccp->cblkwidthexpn = jpc_floorlog2(i);
+			tccp->cblkwidthexpn = jpc_floorlog2(JAS_CAST(uint_fast32_t, v));
 			break;
 		case OPT_CBLKHEIGHT:
-			i = atoi(jas_tvparser_getval(tvp));
-			if (i <= 0) {
-				jas_logerrorf("invalid code block height (%d)\n", i);
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) || v <= 0 ||
+			  v > INT_MAX) {
+				jas_logerrorf("invalid code block height (%s)\n",
+				  jas_tvparser_getval(tvp));
 				goto error;
 			}
-			tccp->cblkheightexpn = jpc_floorlog2(i);
+			tccp->cblkheightexpn = jpc_floorlog2(JAS_CAST(uint_fast32_t, v));
 			break;
 		case OPT_MODE:
 			if ((tagid = jas_taginfo_nonull(jas_taginfos_lookup(modetab,
@@ -549,12 +596,18 @@ static jpc_enc_cp_t *cp_create(const char *optstr, jas_image_t *image)
 			enablemct = false;
 			break;
 		case OPT_MAXRLVLS:
-			tccp->maxrlvls = atoi(jas_tvparser_getval(tvp));
-			if (tccp->maxrlvls > JPC_MAXRLVLS) {
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < 0) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			if (v > JPC_MAXRLVLS) {
 				jas_logerrorf("number of resolution levels exceeds maximum %d\n",
 				  JPC_MAXRLVLS);
 				goto error;
 			}
+			tccp->maxrlvls = JAS_CAST(uint_fast8_t, v);
 			break;
 		case OPT_SOP:
 			cp->tcp.csty |= JPC_COD_SOP;
@@ -587,12 +640,12 @@ static jpc_enc_cp_t *cp_create(const char *optstr, jas_image_t *image)
 				member, so that an out-of-range value cannot wrap around to
 				a value in the valid range.
 				*/
-				const int numgbits = atoi(jas_tvparser_getval(tvp));
-				if (numgbits < 0 || numgbits > 7) {
+				if (jas_strtointmax(jas_tvparser_getval(tvp), &v) || v < 0 ||
+				  v > 7) {
 					jas_logerrorf("invalid number of guard bits\n");
 					goto error;
 				}
-				cp->tccp.numgbits = numgbits;
+				cp->tccp.numgbits = JAS_CAST(uint_fast8_t, v);
 			}
 			break;
 		case OPT_RATE:
@@ -619,7 +672,13 @@ static jpc_enc_cp_t *cp_create(const char *optstr, jas_image_t *image)
 			break;
 
 		case OPT_JP2OVERHEAD:
-			jp2overhead = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < 0 || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			jp2overhead = JAS_CAST(uint_fast32_t, v);
 			break;
 		default:
 			jas_logwarnf("warning: ignoring invalid option %s\n",

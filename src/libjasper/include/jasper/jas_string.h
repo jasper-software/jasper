@@ -190,6 +190,49 @@ int jas_stringtokenize(const char *string, const char *delim,
   char ***tokens_buf, size_t *max_tokens_buf, size_t *num_tokens_buf);
 
 /*!
+@brief
+Convert a string to an intmax_t value.
+
+@param s
+A pointer to the null-terminated string to be converted.
+@param value
+A pointer to the object in which to store the converted value.
+
+@details
+The string must consist entirely of a decimal integer with an optional
+sign.
+Unlike strtoimax, leading whitespace is not allowed.
+
+@returns
+If the string is valid and its value can be represented as an intmax_t,
+zero is returned and the value is stored in *value.
+Otherwise, -1 is returned and *value is not modified.
+*/
+JAS_EXPORT
+int jas_strtointmax(const char *s, intmax_t *value);
+
+/*!
+@brief
+Convert a string to a uintmax_t value.
+
+@param s
+A pointer to the null-terminated string to be converted.
+@param value
+A pointer to the object in which to store the converted value.
+
+@details
+The string must consist entirely of a decimal integer without a sign.
+Unlike strtoumax, leading whitespace and a sign are not allowed.
+
+@returns
+If the string is valid and its value can be represented as a uintmax_t,
+zero is returned and the value is stored in *value.
+Otherwise, -1 is returned and *value is not modified.
+*/
+JAS_EXPORT
+int jas_strtouintmax(const char *s, uintmax_t *value);
+
+/*!
  * @}
  */
 

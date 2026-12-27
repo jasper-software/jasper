@@ -84,6 +84,7 @@
 #include "jasper/jas_tvp.h"
 #include "jasper/jas_malloc.h"
 #include "jasper/jas_debug.h"
+#include "jasper/jas_string.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -327,8 +328,11 @@ static jpc_dec_importopts_t *jpc_dec_opts_create(const char *optstr)
 {
 	jpc_dec_importopts_t *opts;
 	jas_tvparser_t *tvp;
+	intmax_t v;
+	uintmax_t uv;
 
 	opts = 0;
+	tvp = 0;
 
 	if (!(opts = jas_malloc(sizeof(jpc_dec_importopts_t)))) {
 		goto error;
@@ -348,20 +352,49 @@ static jpc_dec_importopts_t *jpc_dec_opts_create(const char *optstr)
 		switch (jas_taginfo_nonull(jas_taginfos_lookup(decopts,
 		  jas_tvparser_gettag(tvp)))->id) {
 		case OPT_MAXLYRS:
-			opts->maxlyrs = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtouintmax(jas_tvparser_getval(tvp), &uv) ||
+			  uv > UINT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			opts->maxlyrs = JAS_CAST(unsigned, uv);
 			break;
 		case OPT_DEBUG:
-			opts->debug = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < INT_MIN || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			opts->debug = JAS_CAST(int, v);
 			break;
 		case OPT_MAXPKTS:
-			opts->maxpkts = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < INT_MIN || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			opts->maxpkts = JAS_CAST(int, v);
 			break;
 		case OPT_MAXSAMPLES:
-			opts->max_samples = strtoull(jas_tvparser_getval(tvp), 0, 10);
+			if (jas_strtouintmax(jas_tvparser_getval(tvp), &uv) ||
+			  uv > SIZE_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			opts->max_samples = JAS_CAST(size_t, uv);
 			break;
 		case OPT_MAXTILECOMPS:
-			opts->max_tile_comps = strtoull(jas_tvparser_getval(tvp), 0,
-			  10);
+			if (jas_strtouintmax(jas_tvparser_getval(tvp), &uv) ||
+			  uv > SIZE_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			opts->max_tile_comps = JAS_CAST(size_t, uv);
 			break;
 		default:
 			jas_logwarnf("warning: ignoring invalid option %s\n",
@@ -375,6 +408,9 @@ static jpc_dec_importopts_t *jpc_dec_opts_create(const char *optstr)
 	return opts;
 
 error:
+	if (tvp) {
+		jas_tvparser_destroy(tvp);
+	}
 	if (opts) {
 		jpc_dec_opts_destroy(opts);
 	}

@@ -71,6 +71,7 @@
 #include "jasper/jas_image.h"
 #include "jasper/jas_debug.h"
 #include "jasper/jas_math.h"
+#include "jasper/jas_string.h"
 
 #include <assert.h>
 #include <ctype.h>
@@ -118,6 +119,8 @@ static const jas_taginfo_t pgx_decopts[] = {
 static int pgx_dec_parseopts(const char *optstr, pgx_dec_importopts_t *opts)
 {
 	jas_tvparser_t *tvp;
+	intmax_t v;
+	uintmax_t uv;
 
 	opts->max_samples = jas_get_dec_default_max_samples();
 	opts->allow_trunc = 0;
@@ -130,10 +133,22 @@ static int pgx_dec_parseopts(const char *optstr, pgx_dec_importopts_t *opts)
 		switch (jas_taginfo_nonull(jas_taginfos_lookup(pgx_decopts,
 		  jas_tvparser_gettag(tvp)))->id) {
 		case OPT_ALLOWTRUNC:
-			opts->allow_trunc = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < INT_MIN || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			opts->allow_trunc = JAS_CAST(int, v);
 			break;
 		case OPT_MAXSIZE:
-			opts->max_samples = strtoull(jas_tvparser_getval(tvp), 0, 10);
+			if (jas_strtouintmax(jas_tvparser_getval(tvp), &uv) ||
+			  uv > SIZE_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			opts->max_samples = JAS_CAST(size_t, uv);
 			break;
 		default:
 			jas_logwarnf("warning: ignoring invalid option %s\n",
@@ -145,6 +160,10 @@ static int pgx_dec_parseopts(const char *optstr, pgx_dec_importopts_t *opts)
 	jas_tvparser_destroy(tvp);
 
 	return 0;
+
+error:
+	jas_tvparser_destroy(tvp);
+	return -1;
 }
 
 /******************************************************************************\

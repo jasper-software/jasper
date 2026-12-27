@@ -77,6 +77,9 @@
 #include "jasper/jas_malloc.h"
 #include "jasper/jas_debug.h"
 
+#include <ctype.h>
+#include <errno.h>
+#include <inttypes.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -265,4 +268,37 @@ done:
 		}
 	}
 	return ret;
+}
+
+int jas_strtointmax(const char *s, intmax_t *value)
+{
+	/* Do not allow leading whitespace (which strtoimax would skip). */
+	if (isspace(JAS_CAST(unsigned char, s[0]))) {
+		return -1;
+	}
+	char *end;
+	errno = 0;
+	const intmax_t v = strtoimax(s, &end, 10);
+	if (errno || end == s || *end != '\0') {
+		return -1;
+	}
+	*value = v;
+	return 0;
+}
+
+int jas_strtouintmax(const char *s, uintmax_t *value)
+{
+	/* Do not allow leading whitespace or a sign (which strtoumax would
+	  accept, negating the value in the case of a minus sign). */
+	if (!isdigit(JAS_CAST(unsigned char, s[0]))) {
+		return -1;
+	}
+	char *end;
+	errno = 0;
+	const uintmax_t v = strtoumax(s, &end, 10);
+	if (errno || *end != '\0') {
+		return -1;
+	}
+	*value = v;
+	return 0;
 }

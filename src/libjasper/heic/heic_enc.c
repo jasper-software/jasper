@@ -68,6 +68,7 @@
 #include "jasper/jas_stream.h"
 #include "jasper/jas_image.h"
 #include "jasper/jas_debug.h"
+#include "jasper/jas_string.h"
 
 #include <assert.h>
 #include <stdlib.h>
@@ -112,6 +113,7 @@ static int heic_parseencopts(const char *optstr, heic_encopts_t *encopts)
 {
 	jas_tvparser_t *tvp;
 	int ret;
+	intmax_t v;
 
 	tvp = 0;
 
@@ -138,7 +140,13 @@ static int heic_parseencopts(const char *optstr, heic_encopts_t *encopts)
 			encopts->lossless = true;
 			break;
 		case OPT_QUALITY:
-			encopts->quality = atoi(jas_tvparser_getval(tvp));
+			if (jas_strtointmax(jas_tvparser_getval(tvp), &v) ||
+			  v < INT_MIN || v > INT_MAX) {
+				jas_logerrorf("invalid %s value (%s)\n",
+				  jas_tvparser_gettag(tvp), jas_tvparser_getval(tvp));
+				goto error;
+			}
+			encopts->quality = JAS_CAST(int, v);
 			break;
 		case OPT_SPECIAL:
 			encopts->special = true;
