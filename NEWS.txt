@@ -1,3 +1,142 @@
+4.3.0 (XXXX-XX-XX)
+==================
+
+NOTE:
+The shared library version has been changed from 7 to 8, because the
+size of the jas_matrix_t type (which is defined in a public header) has
+changed (#434).  This change does not affect code that uses the
+library correctly.  It only affects code that allocates, embeds, or
+copies a jas_matrix_t object itself, which code using the library
+should never do (since matrices are created only by the library and
+accessed only through pointers).  No changes to source code are needed.
+
+API and behavior changes:
+
+- Added a placeholder element to the jas_matrix_t type, so that the row
+  pointers of a matrix with zero columns always refer to valid storage
+  (#434).  This fixes undefined behavior (e.g., when decoding a
+  tile-component with no columns).
+- Added the jas_image_getcmptsample and jas_image_setcmptsample
+  functions, which read and write a single component sample of any
+  supported precision (#415).
+- Added the jas_strtointmax and jas_strtouintmax functions for strict
+  string-to-integer conversion.
+- Added the jas_strformat and jas_vstrformat functions for
+  printf-style formatting into a newly allocated string (#443).
+- Added the JAS_ASSERT_ALWAYS and JAS_ATTRIBUTE_PRINTF macros.
+- Added functions for testing the validity of safe integers and
+  obtaining their values (e.g., jas_safeui32_is_valid and
+  jas_safeui32_get_value), and fixed several bugs in the safe integer
+  arithmetic functions.
+- Added the max_tile_comps option to the JPC and JP2 decoders, which
+  limits the number of tile-components in a code stream (#441).
+- Changed the parsing of all numeric codec options (and MIF header
+  fields) to reject values that are not valid decimal integers or are
+  out of range.  Previously, such values were silently converted to
+  zero, truncated, or wrapped around (#450).
+- Changed jas_image_create and jas_image_addcmpt to reject component
+  precisions greater than 38 bits (or, if JAS_ENABLE_32BIT is enabled,
+  31 bits for unsigned components and 32 bits for signed components).
+- Changed jas_matrix_bindsub (and hence jas_matrix_bindrow and
+  jas_matrix_bindcol) to terminate the program if called with a
+  submatrix that does not lie within the source matrix (#419).
+- Changed the JPC decoder, if JAS_ENABLE_32BIT is enabled, to reject
+  images whose reference grid width or height is 2^31 - 1 or more
+  (#435).
+- Removed some limits that caused valid code streams to be rejected:
+  the limit of 65535 precincts per resolution level (#423), the limits
+  on tiles derived from the max_samples option (#441), and some
+  overflow checks on platforms where uint_fast32_t or size_t has 32
+  bits (#420, #441).
+
+Bug fixes:
+
+- JPC codec:
+  - Fixed undefined behavior and incorrect results with 32 or 33
+    resolution levels (e.g., the encoder wrote incorrect code
+    streams) (#436).
+  - Fixed the decoding and encoding of images with coordinates of 2^31
+    or more (#435, #436).
+  - Fixed integer overflows in the packet iterators, which could cause
+    a division by zero on platforms where uint_fast32_t has 32 bits
+    (e.g., 32-bit x86, 64-bit Windows, and musl-based systems) (#420).
+  - Fixed an integer overflow in the computation of the number of
+    precincts, which could cause out-of-bounds memory accesses (#423).
+  - Fixed the validation of PPM and PPT marker segments (#437).
+  - Fixed the decoding of bands with no magnitude bit planes, which
+    caused undefined behavior (#451).
+  - Fixed an integer overflow in the computation of the buffer size for
+    the wavelet transforms, and stopped ignoring failures of the
+    wavelet transforms.
+  - Fixed several encoder bugs: an assertion failure for bands with no
+    magnitude bit planes (#451), a division by zero with a large number
+    of resolution levels (#448), undefined behavior with a precinct
+    size of 1 and more than one resolution level (#422), corrupt code
+    streams with numgbits=8, missing packets in some progression orders
+    for tiles with empty resolution levels (#420), and the truncation
+    of sampling factors greater than 255 (#420).
+  - Fixed a double free and other memory errors in the encoder when a
+    memory allocation fails (GHSA-8r8j-p3f8-hq88).
+- JP2 codec:
+  - Fixed a stack buffer overflow in the encoder when given a long
+    option string (#443).
+- BMP codec:
+  - Fixed a stack buffer overflow in the encoder, and the writing of
+    the wrong components, for some images with an opacity component
+    (#444).
+- RAS codec:
+  - Fixed integer overflows in the decoder (#413, #439), and the
+    incorrect decoding of images with depths of 27, 29, 30, and 31
+    (#413).
+  - Fixed undefined behavior for palettized images with depths greater
+    than 8 (#438).
+- PGX codec:
+  - Fixed undefined behavior in the decoder for precisions of 31 and 32
+    bits (#414), and allowed the encoder to write precisions of up to
+    32 bits.
+- MIF codec:
+  - Fixed the decoder to reject component precisions outside the range
+    1 to 32 (#433).
+- PNM codec:
+  - Fixed the decoder to reject header values that are too large,
+    instead of misreading them (e.g., a width of 99999999999999999999
+    was read as 99).
+- Library:
+  - Fixed incorrect sample values for component precisions of 31 bits
+    or more (#415), which, on platforms where uint_fast32_t has 32 bits,
+    also affected negative samples of signed components (#384).
+  - Fixed out-of-bounds reads and assertion failures in
+    jas_image_sampcmpt (#447, #449).
+  - Fixed out-of-bounds reads in memory streams after seeking past the
+    end of the data.
+  - Fixed the truncation of output longer than 4095 characters in
+    jas_stream_printf (#443).
+  - Fixed a crash when saving an ICC profile with an LUT8 tag (e.g., in
+    the JP2 encoder), and a memory leak in jas_iccprof_save (#453).
+  - Fixed the inversion of tone curves in ICC profiles, which was very
+    slow for large curves and caused an assertion failure for
+    decreasing curves.
+  - Fixed jas_image_chclrspc to report a failure of the color
+    transform, instead of producing an image containing uninitialized
+    memory (#446).
+  - Fixed the color management code to report an error, instead of
+    calling abort, when converting between different profile connection
+    spaces (#445).
+  - Eliminated some spurious implicit-conversion diagnostics in the
+    stream I/O code (#411).
+- Applications:
+  - Fixed the imginfo program to correctly pass the --max-samples option
+    when it is used with the -o option (#443).
+  - Fixed integer overflows in the jiv program.
+
+Other changes:
+
+- Added preliminary support for installing package information in the
+  Common Package Specification (CPS) format.
+- Added a -D option to the build_all script to disable the building of
+  the documentation.
+- Re-enabled the sgn_1 test on Windows.
+
 4.2.9 (2026-03-05)
 ==================
 
