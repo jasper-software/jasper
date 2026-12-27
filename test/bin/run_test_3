@@ -60,11 +60,6 @@ os="$("$sysinfo_program" -o)" || \
   panic "cannot get OS information"
 echo "OS: $os"
 
-if [ "$os" = windows ]; then
-	eecho "WARNING: some tests disabled"
-	exclude_tests+=(sgn_1)
-fi
-
 base_opts=()
 for test in "${exclude_tests[@]}"; do
 	base_opts+=(-X "$test")
