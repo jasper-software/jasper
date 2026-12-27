@@ -157,10 +157,12 @@ static int jpc_tsfb_analyze2(jpc_tsfb_t *tsfb, jpc_fix_t *a,
 		return 0;
 
 	return jpc_tsfb_analyze2(tsfb, a,
-				 JPC_CEILDIVPOW2(xstart, 1),
-				 JPC_CEILDIVPOW2(ystart, 1),
-				 JPC_CEILDIVPOW2(xstart + width, 1) - JPC_CEILDIVPOW2(xstart, 1),
-				 JPC_CEILDIVPOW2(ystart + height, 1) - JPC_CEILDIVPOW2(ystart, 1),
+				 jpc_ui32_ceildivpow2(xstart, 1),
+				 jpc_ui32_ceildivpow2(ystart, 1),
+				 jpc_ui32_ceildivpow2(xstart + width, 1) -
+				 jpc_ui32_ceildivpow2(xstart, 1),
+				 jpc_ui32_ceildivpow2(ystart + height, 1) -
+				 jpc_ui32_ceildivpow2(ystart, 1),
 				 stride, numlvls - 1);
 }
 
@@ -182,11 +184,12 @@ static int jpc_tsfb_synthesize2(jpc_tsfb_t *tsfb, jpc_fix_t *a,
   unsigned height, unsigned stride, unsigned numlvls)
 {
 	if (numlvls > 0) {
-		if (jpc_tsfb_synthesize2(tsfb, a, JPC_CEILDIVPOW2(xstart, 1),
-		  JPC_CEILDIVPOW2(ystart, 1), JPC_CEILDIVPOW2(xstart + width,
-		  1) - JPC_CEILDIVPOW2(xstart, 1), JPC_CEILDIVPOW2(ystart +
-		  height, 1) - JPC_CEILDIVPOW2(ystart, 1), stride, numlvls -
-		  1)) {
+		if (jpc_tsfb_synthesize2(tsfb, a, jpc_ui32_ceildivpow2(xstart, 1),
+		  jpc_ui32_ceildivpow2(ystart, 1),
+		  jpc_ui32_ceildivpow2(xstart + width, 1) -
+		  jpc_ui32_ceildivpow2(xstart, 1),
+		  jpc_ui32_ceildivpow2(ystart + height, 1) -
+		  jpc_ui32_ceildivpow2(ystart, 1), stride, numlvls - 1)) {
 			return -1;
 		}
 	}
@@ -235,10 +238,10 @@ void jpc_tsfb_getbands2(jpc_tsfb_t *tsfb, jpc_tsfb_coord_t locxstart,
 	jpc_tsfb_coord_t newyend;
 	jpc_tsfb_band_t *band;
 
-	newxstart = JPC_CEILDIVPOW2(xstart, 1);
-	newystart = JPC_CEILDIVPOW2(ystart, 1);
-	newxend = JPC_CEILDIVPOW2(xend, 1);
-	newyend = JPC_CEILDIVPOW2(yend, 1);
+	newxstart = jpc_ui32_ceildivpow2(xstart, 1);
+	newystart = jpc_ui32_ceildivpow2(ystart, 1);
+	newxend = jpc_ui32_ceildivpow2(xend, 1);
+	newyend = jpc_ui32_ceildivpow2(yend, 1);
 
 	if (numlvls > 0) {
 
@@ -246,9 +249,9 @@ void jpc_tsfb_getbands2(jpc_tsfb_t *tsfb, jpc_tsfb_coord_t locxstart,
 		  newxend, newyend, bands, numlvls - 1);
 
 		band = *bands;
-		band->xstart = JPC_FLOORDIVPOW2(xstart, 1);
+		band->xstart = jpc_ui32_floordivpow2(xstart, 1);
 		band->ystart = newystart;
-		band->xend = JPC_FLOORDIVPOW2(xend, 1);
+		band->xend = jpc_ui32_floordivpow2(xend, 1);
 		band->yend = newyend;
 		band->locxstart = locxstart + (newxend - newxstart);
 		band->locystart = locystart;
@@ -262,9 +265,9 @@ void jpc_tsfb_getbands2(jpc_tsfb_t *tsfb, jpc_tsfb_coord_t locxstart,
 
 		band = *bands;
 		band->xstart = newxstart;
-		band->ystart = JPC_FLOORDIVPOW2(ystart, 1);
+		band->ystart = jpc_ui32_floordivpow2(ystart, 1);
 		band->xend = newxend;
-		band->yend = JPC_FLOORDIVPOW2(yend, 1);
+		band->yend = jpc_ui32_floordivpow2(yend, 1);
 		band->locxstart = locxstart;
 		band->locystart = locystart + (newyend - newystart);
 		band->locxend = band->locxstart + (band->xend - band->xstart);
@@ -276,10 +279,10 @@ void jpc_tsfb_getbands2(jpc_tsfb_t *tsfb, jpc_tsfb_coord_t locxstart,
 		++(*bands);
 
 		band = *bands;
-		band->xstart = JPC_FLOORDIVPOW2(xstart, 1);
-		band->ystart = JPC_FLOORDIVPOW2(ystart, 1);
-		band->xend = JPC_FLOORDIVPOW2(xend, 1);
-		band->yend = JPC_FLOORDIVPOW2(yend, 1);
+		band->xstart = jpc_ui32_floordivpow2(xstart, 1);
+		band->ystart = jpc_ui32_floordivpow2(ystart, 1);
+		band->xend = jpc_ui32_floordivpow2(xend, 1);
+		band->yend = jpc_ui32_floordivpow2(yend, 1);
 		band->locxstart = locxstart + (newxend - newxstart);
 		band->locystart = locystart + (newyend - newystart);
 		band->locxend = band->locxstart + (band->xend - band->xstart);

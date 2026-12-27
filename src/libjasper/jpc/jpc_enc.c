@@ -105,19 +105,6 @@
 #define JPC_POW2(n) \
 	(1 << (n))
 
-#define JPC_FLOORTOMULTPOW2(x, n) \
-  (((n) > 0) ? ((x) & (~((1 << n) - 1))) : (x))
-/* Round to the nearest multiple of the specified power of two in the
-  direction of negative infinity. */
-
-#define	JPC_CEILTOMULTPOW2(x, n) \
-  (((n) > 0) ? JPC_FLOORTOMULTPOW2(((x) + (1 << (n)) - 1), n) : (x))
-/* Round to the nearest multiple of the specified power of two in the
-  direction of positive infinity. */
-
-#define	JPC_POW2(n)	\
-  (1 << (n))
-
 /******************************************************************************\
 * Local prototypes.
 \******************************************************************************/
@@ -780,9 +767,9 @@ static jpc_enc_cp_t *cp_create(const char *optstr, jas_image_t *image)
 		goto error;
 	}
 
-	cp->numhtiles = JPC_CEILDIV(cp->refgrdwidth - cp->tilegrdoffx,
+	cp->numhtiles = jpc_ui32_ceildiv(cp->refgrdwidth - cp->tilegrdoffx,
 	  cp->tilewidth);
-	cp->numvtiles = JPC_CEILDIV(cp->refgrdheight - cp->tilegrdoffy,
+	cp->numvtiles = jpc_ui32_ceildiv(cp->refgrdheight - cp->tilegrdoffy,
 	  cp->tileheight);
 	cp->numtiles = cp->numhtiles * cp->numvtiles;
 
@@ -1127,8 +1114,12 @@ static int jpc_enc_encodemainhdr(jpc_enc_t *enc)
 	tccp = &cp->tccp;
 	for (cmptno = 0; cmptno < cp->numcmpts; ++cmptno) {
 		tsfb = jpc_cod_gettsfb(tccp->qmfbid, tccp->maxrlvls - 1);
-		jpc_tsfb_getbands(tsfb, 0, 0, 1 << tccp->maxrlvls, 1 << tccp->maxrlvls,
-		  bandinfos);
+		/*
+		Only the orientation and synthesis energy weight of each band are
+		used below, and these do not depend on the region passed to
+		jpc_tsfb_getbands.  So, any region can be used.
+		*/
+		jpc_tsfb_getbands(tsfb, 0, 0, 1, 1, bandinfos);
 		jpc_tsfb_destroy(tsfb);
 		numbands = 3 * tccp->maxrlvls - 2;
 		for (bandno = 0, bandinfo = bandinfos; bandno < numbands;
@@ -2219,10 +2210,10 @@ static jpc_enc_tcmpt_t *tcmpt_create(jpc_enc_tcmpt_t *tcmpt, jpc_enc_cp_t *cp,
 
 	/* Compute the coordinates of the top-left and bottom-right
 	  corners of this tile-component. */
-	tlx = JPC_CEILDIV(tile->tlx, ccp->sampgrdstepx);
-	tly = JPC_CEILDIV(tile->tly, ccp->sampgrdstepy);
-	brx = JPC_CEILDIV(tile->brx, ccp->sampgrdstepx);
-	bry = JPC_CEILDIV(tile->bry, ccp->sampgrdstepy);
+	tlx = jpc_ui32_ceildiv(tile->tlx, ccp->sampgrdstepx);
+	tly = jpc_ui32_ceildiv(tile->tly, ccp->sampgrdstepy);
+	brx = jpc_ui32_ceildiv(tile->brx, ccp->sampgrdstepx);
+	bry = jpc_ui32_ceildiv(tile->bry, ccp->sampgrdstepy);
 
 	/* Create a sequence to hold the tile-component sample data. */
 	if (!(tcmpt->data = jas_seq2d_create(tlx, tly, brx, bry))) {
@@ -2230,8 +2221,8 @@ static jpc_enc_tcmpt_t *tcmpt_create(jpc_enc_tcmpt_t *tcmpt, jpc_enc_cp_t *cp,
 	}
 
 	/* Get the image data associated with this tile-component. */
-	cmpttlx = JPC_CEILDIV(cp->imgareatlx, ccp->sampgrdstepx);
-	cmpttly = JPC_CEILDIV(cp->imgareatly, ccp->sampgrdstepy);
+	cmpttlx = jpc_ui32_ceildiv(cp->imgareatlx, ccp->sampgrdstepx);
+	cmpttly = jpc_ui32_ceildiv(cp->imgareatly, ccp->sampgrdstepy);
 	if (jas_image_readcmpt(image, cmptno, tlx - cmpttlx, tly - cmpttly,
 	  brx - tlx, bry - tly, tcmpt->data)) {
 		goto error;
@@ -2322,8 +2313,9 @@ static jpc_enc_rlvl_t *rlvl_create(jpc_enc_rlvl_t *rlvl, jpc_enc_cp_t *cp,
 	uint_fast16_t rlvlno;
 	uint_fast32_t tlprctlx;
 	uint_fast32_t tlprctly;
-	uint_fast32_t brprcbrx;
-	uint_fast32_t brprcbry;
+	/* The ends of the precincts can exceed 2^32 - 1. */
+	uint_fast64_t brprcbrx;
+	uint_fast64_t brprcbry;
 	jas_safeui32_t numprcs;
 	uint_fast16_t bandno;
 	jpc_enc_band_t *band;
@@ -2337,13 +2329,13 @@ static jpc_enc_rlvl_t *rlvl_create(jpc_enc_rlvl_t *rlvl, jpc_enc_cp_t *cp,
 
 	/* Compute the coordinates of the top-left and bottom-right
 	  corners of the tile-component at this resolution. */
-	rlvl->tlx = JPC_CEILDIVPOW2(JAS_CAST(uint_fast32_t,
+	rlvl->tlx = jpc_ui32_ceildivpow2(JAS_CAST(uint_fast32_t,
 	  jas_seq2d_xstart(tcmpt->data)), tcmpt->numrlvls - 1 - rlvlno);
-	rlvl->tly = JPC_CEILDIVPOW2(JAS_CAST(uint_fast32_t,
+	rlvl->tly = jpc_ui32_ceildivpow2(JAS_CAST(uint_fast32_t,
 	  jas_seq2d_ystart(tcmpt->data)), tcmpt->numrlvls - 1 - rlvlno);
-	rlvl->brx = JPC_CEILDIVPOW2(JAS_CAST(uint_fast32_t,
+	rlvl->brx = jpc_ui32_ceildivpow2(JAS_CAST(uint_fast32_t,
 	  jas_seq2d_xend(tcmpt->data)), tcmpt->numrlvls - 1 - rlvlno);
-	rlvl->bry = JPC_CEILDIVPOW2(JAS_CAST(uint_fast32_t,
+	rlvl->bry = jpc_ui32_ceildivpow2(JAS_CAST(uint_fast32_t,
 	  jas_seq2d_yend(tcmpt->data)), tcmpt->numrlvls - 1 - rlvlno);
 
 	rlvl->prcwidthexpn = cp->tccp.prcwidthexpns[rlvlno];
@@ -2368,12 +2360,14 @@ static jpc_enc_rlvl_t *rlvl_create(jpc_enc_rlvl_t *rlvl, jpc_enc_cp_t *cp,
 	rlvl->cblkheightexpn = JAS_MIN(cp->tccp.cblkheightexpn, rlvl->cbgheightexpn);
 
 	/* Compute the number of precincts. */
-	tlprctlx = JPC_FLOORTOMULTPOW2(rlvl->tlx, rlvl->prcwidthexpn);
-	tlprctly = JPC_FLOORTOMULTPOW2(rlvl->tly, rlvl->prcheightexpn);
-	brprcbrx = JPC_CEILTOMULTPOW2(rlvl->brx, rlvl->prcwidthexpn);
-	brprcbry = JPC_CEILTOMULTPOW2(rlvl->bry, rlvl->prcheightexpn);
-	rlvl->numhprcs = JPC_FLOORDIVPOW2(brprcbrx - tlprctlx, rlvl->prcwidthexpn);
-	rlvl->numvprcs = JPC_FLOORDIVPOW2(brprcbry - tlprctly, rlvl->prcheightexpn);
+	tlprctlx = jpc_ui32_floortomultpow2(rlvl->tlx, rlvl->prcwidthexpn);
+	tlprctly = jpc_ui32_floortomultpow2(rlvl->tly, rlvl->prcheightexpn);
+	brprcbrx = jpc_ui64_ceiltomultpow2(rlvl->brx, rlvl->prcwidthexpn);
+	brprcbry = jpc_ui64_ceiltomultpow2(rlvl->bry, rlvl->prcheightexpn);
+	rlvl->numhprcs = jpc_ui64_floordivpow2(brprcbrx - tlprctlx,
+	  rlvl->prcwidthexpn);
+	rlvl->numvprcs = jpc_ui64_floordivpow2(brprcbry - tlprctly,
+	  rlvl->prcheightexpn);
 	numprcs = jas_safeui32_mul(jas_safeui32_from_intmax(rlvl->numhprcs),
 	  jas_safeui32_from_intmax(rlvl->numvprcs));
 	if (!jas_safeui32_is_valid(numprcs)) {
@@ -2536,8 +2530,9 @@ static jpc_enc_prc_t *prc_create(jpc_enc_prc_t *prc, jpc_enc_band_t *band)
 	jpc_enc_rlvl_t *rlvl;
 	uint_fast32_t tlcblktlx;
 	uint_fast32_t tlcblktly;
-	uint_fast32_t brcblkbrx;
-	uint_fast32_t brcblkbry;
+	/* The ends of the code blocks can exceed 2^32 - 1. */
+	uint_fast64_t brcblkbrx;
+	uint_fast64_t brcblkbry;
 	uint_fast32_t cblkno;
 	jpc_enc_cblk_t *cblk;
 	jpc_enc_tcmpt_t *tcmpt;
@@ -2556,14 +2551,14 @@ static jpc_enc_prc_t *prc_create(jpc_enc_prc_t *prc, jpc_enc_band_t *band)
 	prcyind = prcno / rlvl->numhprcs;
 	prc->band = band;
 
-	tlprctlx = JPC_FLOORTOMULTPOW2(rlvl->tlx, rlvl->prcwidthexpn);
-	tlprctly = JPC_FLOORTOMULTPOW2(rlvl->tly, rlvl->prcheightexpn);
+	tlprctlx = jpc_ui32_floortomultpow2(rlvl->tlx, rlvl->prcwidthexpn);
+	tlprctly = jpc_ui32_floortomultpow2(rlvl->tly, rlvl->prcheightexpn);
 	if (!rlvlno) {
 		tlcbgtlx = tlprctlx;
 		tlcbgtly = tlprctly;
 	} else {
-		tlcbgtlx = JPC_CEILDIVPOW2(tlprctlx, 1);
-		tlcbgtly = JPC_CEILDIVPOW2(tlprctly, 1);
+		tlcbgtlx = jpc_ui32_ceildivpow2(tlprctlx, 1);
+		tlcbgtly = jpc_ui32_ceildivpow2(tlprctly, 1);
 	}
 
 	/* Compute the coordinates of the top-left and bottom-right
@@ -2572,21 +2567,22 @@ static jpc_enc_prc_t *prc_create(jpc_enc_prc_t *prc, jpc_enc_band_t *band)
 	cbgtly = tlcbgtly + (prcyind << rlvl->cbgheightexpn);
 	prc->tlx = JAS_MAX(jas_seq2d_xstart(band->data), (jas_matind_t)cbgtlx);
 	prc->tly = JAS_MAX(jas_seq2d_ystart(band->data), (jas_matind_t)cbgtly);
-	prc->brx = JAS_MIN(jas_seq2d_xend(band->data), (jas_matind_t)(cbgtlx +
-	  (1 << rlvl->cbgwidthexpn)));
-	prc->bry = JAS_MIN(jas_seq2d_yend(band->data), (jas_matind_t)(cbgtly +
-	  (1 << rlvl->cbgheightexpn)));
+	/* The end of the code-block group can exceed 2^32 - 1. */
+	prc->brx = JAS_MIN(JAS_CAST(uint_fast64_t, jas_seq2d_xend(band->data)),
+	  JAS_CAST(uint_fast64_t, cbgtlx) + (1 << rlvl->cbgwidthexpn));
+	prc->bry = JAS_MIN(JAS_CAST(uint_fast64_t, jas_seq2d_yend(band->data)),
+	  JAS_CAST(uint_fast64_t, cbgtly) + (1 << rlvl->cbgheightexpn));
 
 	if (prc->tlx < prc->brx && prc->tly < prc->bry) {
 		/* The precinct contains at least one code block. */
 
-		tlcblktlx = JPC_FLOORTOMULTPOW2(prc->tlx, rlvl->cblkwidthexpn);
-		tlcblktly = JPC_FLOORTOMULTPOW2(prc->tly, rlvl->cblkheightexpn);
-		brcblkbrx = JPC_CEILTOMULTPOW2(prc->brx, rlvl->cblkwidthexpn);
-		brcblkbry = JPC_CEILTOMULTPOW2(prc->bry, rlvl->cblkheightexpn);
-		prc->numhcblks = JPC_FLOORDIVPOW2(brcblkbrx - tlcblktlx,
+		tlcblktlx = jpc_ui32_floortomultpow2(prc->tlx, rlvl->cblkwidthexpn);
+		tlcblktly = jpc_ui32_floortomultpow2(prc->tly, rlvl->cblkheightexpn);
+		brcblkbrx = jpc_ui64_ceiltomultpow2(prc->brx, rlvl->cblkwidthexpn);
+		brcblkbry = jpc_ui64_ceiltomultpow2(prc->bry, rlvl->cblkheightexpn);
+		prc->numhcblks = jpc_ui64_floordivpow2(brcblkbrx - tlcblktlx,
 		  rlvl->cblkwidthexpn);
-		prc->numvcblks = JPC_FLOORDIVPOW2(brcblkbry - tlcblktly,
+		prc->numvcblks = jpc_ui64_floordivpow2(brcblkbry - tlcblktly,
 		  rlvl->cblkheightexpn);
 		prc->numcblks = prc->numhcblks * prc->numvcblks;
 
@@ -2719,14 +2715,15 @@ static jpc_enc_cblk_t *cblk_create(jpc_enc_cblk_t *cblk,
 	cblk->savednumencpasses = 0;
 
 	band = prc->band;
-	tlcblktlx = JPC_FLOORTOMULTPOW2(prc->tlx, rlvl->cblkwidthexpn);
-	tlcblktly = JPC_FLOORTOMULTPOW2(prc->tly, rlvl->cblkheightexpn);
+	tlcblktlx = jpc_ui32_floortomultpow2(prc->tlx, rlvl->cblkwidthexpn);
+	tlcblktly = jpc_ui32_floortomultpow2(prc->tly, rlvl->cblkheightexpn);
 	cblktlx = JAS_MAX(tlcblktlx + (cblkxind << rlvl->cblkwidthexpn), prc->tlx);
 	cblktly = JAS_MAX(tlcblktly + (cblkyind << rlvl->cblkheightexpn), prc->tly);
-	cblkbrx = JAS_MIN(tlcblktlx + ((cblkxind + 1) << rlvl->cblkwidthexpn),
-	  prc->brx);
-	cblkbry = JAS_MIN(tlcblktly + ((cblkyind + 1) << rlvl->cblkheightexpn),
-	  prc->bry);
+	/* The end of the code block can exceed 2^32 - 1. */
+	cblkbrx = JAS_MIN(JAS_CAST(uint_fast64_t, tlcblktlx) +
+	  ((cblkxind + 1) << rlvl->cblkwidthexpn), prc->brx);
+	cblkbry = JAS_MIN(JAS_CAST(uint_fast64_t, tlcblktly) +
+	  ((cblkyind + 1) << rlvl->cblkheightexpn), prc->bry);
 
 	assert(cblktlx < cblkbrx && cblktly < cblkbry);
 	if (!(cblk->data = jas_seq2d_create(0, 0, 0, 0))) {

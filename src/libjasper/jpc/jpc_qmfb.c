@@ -325,7 +325,7 @@ static void jpc_qmfb_split_row(jpc_fix_t *a, unsigned numcols, bool parity,
 	register jpc_fix_t *srcptr;
 	register jpc_fix_t *dstptr;
 
-	const size_t bufsize = JPC_CEILDIVPOW2(numcols, 1);
+	const size_t bufsize = jpc_ui32_ceildivpow2(numcols, 1);
 	assert(buffersize >= bufsize);
 
 	if (numcols >= 2) {
@@ -370,7 +370,8 @@ static void jpc_qmfb_split_colgrp(jpc_fix_t *a, unsigned numrows, unsigned strid
 	register jpc_fix_t *srcptr2;
 	register jpc_fix_t *dstptr2;
 
-	const size_t bufsize = JPC_QMFB_COLGRPSIZE * JPC_CEILDIVPOW2(numrows, 1);
+	const size_t bufsize = JPC_QMFB_COLGRPSIZE *
+	  jpc_ui32_ceildivpow2(numrows, 1);
 	assert(buffersize >= bufsize);
 
 	if (numrows >= 2) {
@@ -433,7 +434,7 @@ static void jpc_qmfb_split_colres(jpc_fix_t *a, unsigned numrows, unsigned numco
 	register jpc_fix_t *srcptr2;
 	register jpc_fix_t *dstptr2;
 
-	const size_t bufsize = numcols * JPC_CEILDIVPOW2(numrows, 1);
+	const size_t bufsize = numcols * jpc_ui32_ceildivpow2(numrows, 1);
 	assert(buffersize >= bufsize);
 
 	if (numrows >= 2) {
@@ -494,7 +495,7 @@ void jpc_qmfb_join_row(jpc_fix_t *a, unsigned numcols, bool parity,
 	register jpc_fix_t *dstptr;
 
 	/* Allocate memory for the join buffer from the heap. */
-	const size_t bufsize = JPC_CEILDIVPOW2(numcols, 1);
+	const size_t bufsize = jpc_ui32_ceildivpow2(numcols, 1);
 	assert(buffersize >= bufsize);
 
 	const unsigned hstartcol = (numcols + !parity) >> 1;
@@ -535,7 +536,8 @@ static void jpc_qmfb_join_colgrp(jpc_fix_t *a, unsigned numrows, unsigned stride
 	register jpc_fix_t *srcptr2;
 	register jpc_fix_t *dstptr2;
 
-	const size_t bufsize = JPC_QMFB_COLGRPSIZE * JPC_CEILDIVPOW2(numrows, 1);
+	const size_t bufsize = JPC_QMFB_COLGRPSIZE *
+	  jpc_ui32_ceildivpow2(numrows, 1);
 	assert(buffersize >= bufsize);
 
 	const unsigned hstartcol = (numrows + !parity) >> 1;
@@ -595,7 +597,7 @@ static void jpc_qmfb_join_colres(jpc_fix_t *a, unsigned numrows, unsigned numcol
 	register jpc_fix_t *dstptr2;
 
 	/* Allocate memory for the join buffer from the heap. */
-	const size_t bufsize = numcols * JPC_CEILDIVPOW2(numrows, 1);
+	const size_t bufsize = numcols * jpc_ui32_ceildivpow2(numrows, 1);
 	assert(buffersize >= bufsize);
 
 	const unsigned hstartcol = (numrows + !parity) >> 1;

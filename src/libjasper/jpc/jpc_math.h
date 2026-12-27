@@ -67,24 +67,162 @@
 \******************************************************************************/
 
 #include "jasper/jas_config.h"
+#include "jasper/jas_types.h"
 
 #include "jpc_fix.h"
 
+#include <assert.h>
+
 /******************************************************************************\
-* Macros
+* Integer division and rounding.
 \******************************************************************************/
 
-/* Compute the floor of the quotient of two integers. */
-#define	JPC_FLOORDIV(x, y)	((x) / (y))
+/*
+Each function below is provided in a version for uint_fast32_t (with the
+prefix jpc_ui32_) and a version for uint_fast64_t (with the prefix
+jpc_ui64_).  A shift by n bits is performed as two shifts (by n / 2 and
+n - n / 2 bits), so that a shift by 32 (or 64) bits is well defined even if
+uint_fast32_t (or uint_fast64_t) has exactly 32 (or 64) bits.
+*/
 
-/* Compute the ceiling of the quotient of two integers. */
-#define	JPC_CEILDIV(x, y)	(((x) + (y) - 1) / (y))
+/*
+Compute floor(x / 2^n).
+Precondition: n <= 32.
+This function cannot overflow.
+*/
+JAS_ATTRIBUTE_CONST
+static inline uint_fast32_t jpc_ui32_floordivpow2(uint_fast32_t x, unsigned n)
+{
+	assert(n <= 32);
+	return (x >> (n / 2)) >> (n - n / 2);
+}
 
-/* Compute the floor of (x / 2^y). */
-#define	JPC_FLOORDIVPOW2(x, y)	((x) >> (y))
+/*
+Compute floor(x / 2^n).
+Precondition: n <= 64.
+This function cannot overflow.
+*/
+JAS_ATTRIBUTE_CONST
+static inline uint_fast64_t jpc_ui64_floordivpow2(uint_fast64_t x, unsigned n)
+{
+	assert(n <= 64);
+	return (x >> (n / 2)) >> (n - n / 2);
+}
 
-/* Compute the ceiling of (x / 2^y). */
-#define	JPC_CEILDIVPOW2(x, y)	(((x) + (1 << (y)) - 1) >> (y))
+/*
+Compute ceil(x / 2^n).
+Precondition: n <= 32.
+This function cannot overflow.
+*/
+JAS_ATTRIBUTE_CONST
+static inline uint_fast32_t jpc_ui32_ceildivpow2(uint_fast32_t x, unsigned n)
+{
+	assert(n <= 32);
+	const uint_fast32_t q = jpc_ui32_floordivpow2(x, n);
+	/* Add one if the remainder is nonzero (i.e., if q * 2^n != x). */
+	return q + (((q << (n / 2)) << (n - n / 2)) != x);
+}
+
+/*
+Compute ceil(x / 2^n).
+Precondition: n <= 64.
+This function cannot overflow.
+*/
+JAS_ATTRIBUTE_CONST
+static inline uint_fast64_t jpc_ui64_ceildivpow2(uint_fast64_t x, unsigned n)
+{
+	assert(n <= 64);
+	const uint_fast64_t q = jpc_ui64_floordivpow2(x, n);
+	/* Add one if the remainder is nonzero (i.e., if q * 2^n != x). */
+	return q + (((q << (n / 2)) << (n - n / 2)) != x);
+}
+
+/*
+Compute floor(x / 2^n) * 2^n (i.e., x rounded down to a multiple of 2^n).
+Precondition: n <= 32.
+This function cannot overflow (since the result is at most x).
+*/
+JAS_ATTRIBUTE_CONST
+static inline uint_fast32_t jpc_ui32_floortomultpow2(uint_fast32_t x,
+  unsigned n)
+{
+	assert(n <= 32);
+	const uint_fast32_t q = jpc_ui32_floordivpow2(x, n);
+	return (q << (n / 2)) << (n - n / 2);
+}
+
+/*
+Compute ceil(x / 2^n) * 2^n (i.e., x rounded up to a multiple of 2^n).
+Preconditions: n <= 64 and ceil(x / 2^n) * 2^n <= UINT_FAST64_MAX.
+*/
+JAS_ATTRIBUTE_CONST
+static inline uint_fast64_t jpc_ui64_ceiltomultpow2(uint_fast64_t x,
+  unsigned n)
+{
+	assert(n <= 64);
+	const uint_fast64_t q = jpc_ui64_ceildivpow2(x, n);
+	assert(q <= ((UINT_FAST64_MAX >> (n / 2)) >> (n - n / 2)));
+	return (q << (n / 2)) << (n - n / 2);
+}
+
+#if 0
+/*
+The following two functions are provided for symmetry, but they are not
+currently used.
+*/
+
+/*
+Compute floor(x / 2^n) * 2^n (i.e., x rounded down to a multiple of 2^n).
+Precondition: n <= 64.
+This function cannot overflow (since the result is at most x).
+*/
+JAS_ATTRIBUTE_CONST
+static inline uint_fast64_t jpc_ui64_floortomultpow2(uint_fast64_t x,
+  unsigned n)
+{
+	assert(n <= 64);
+	const uint_fast64_t q = jpc_ui64_floordivpow2(x, n);
+	return (q << (n / 2)) << (n - n / 2);
+}
+
+/*
+Compute ceil(x / 2^n) * 2^n (i.e., x rounded up to a multiple of 2^n).
+Preconditions: n <= 32 and ceil(x / 2^n) * 2^n <= UINT_FAST32_MAX.
+*/
+JAS_ATTRIBUTE_CONST
+static inline uint_fast32_t jpc_ui32_ceiltomultpow2(uint_fast32_t x,
+  unsigned n)
+{
+	assert(n <= 32);
+	const uint_fast32_t q = jpc_ui32_ceildivpow2(x, n);
+	assert(q <= ((UINT_FAST32_MAX >> (n / 2)) >> (n - n / 2)));
+	return (q << (n / 2)) << (n - n / 2);
+}
+#endif
+
+/*
+Compute ceil(x / y).
+Precondition: y > 0.
+This function cannot overflow.
+*/
+JAS_ATTRIBUTE_CONST
+static inline uint_fast32_t jpc_ui32_ceildiv(uint_fast32_t x, uint_fast32_t y)
+{
+	assert(y > 0);
+	return x / y + (x % y != 0);
+}
+
+/*
+Compute ceil(x / y).
+Precondition: y > 0.
+This function cannot overflow.
+*/
+JAS_ATTRIBUTE_CONST
+static inline uint_fast64_t jpc_ui64_ceildiv(uint_fast64_t x, uint_fast64_t y)
+{
+	assert(y > 0);
+	return x / y + (x % y != 0);
+}
 
 /******************************************************************************\
 * Functions.

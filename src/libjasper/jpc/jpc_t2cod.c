@@ -180,14 +180,15 @@ static bool jpc_pi_isprcstart(uint_fast32_t coord, uint_fast32_t start,
 	(see jpc_picomp_getsteps).
 	*/
 	const uint_fast64_t scale = JAS_CAST(uint_fast64_t, samp) << r;
-	const uint_fast64_t tr0 = JPC_CEILDIV(start, scale);
+	const uint_fast64_t tr0 = jpc_ui64_ceildiv(start, scale);
 	if (!((coord == start && ((tr0 << r) %
 	  (JAS_CAST(uint_fast64_t, 1) << (r + prcexpn)))) ||
 	  !(coord % (scale << prcexpn)))) {
 		return false;
 	}
-	*prcind = JAS_CAST(unsigned, JPC_FLOORDIVPOW2(JPC_CEILDIV(coord, scale),
-	  prcexpn) - JPC_FLOORDIVPOW2(tr0, prcexpn));
+	*prcind = JAS_CAST(unsigned,
+	  jpc_ui64_floordivpow2(jpc_ui64_ceildiv(coord, scale), prcexpn) -
+	  jpc_ui64_floordivpow2(tr0, prcexpn));
 	return true;
 }
 
