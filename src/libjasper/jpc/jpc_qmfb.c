@@ -112,15 +112,15 @@ static int jpc_qmfb_calc_bufsize(int width, int height, unsigned *out)
 	return 0;
 }
 
-static int jpc_ft_analyze(jpc_fix_t *a, int xstart, int ystart, int width, int height,
-  int stride);
-static int jpc_ft_synthesize(jpc_fix_t *a, int xstart, int ystart, int width, int height,
-  int stride);
+static int jpc_ft_analyze(jpc_fix_t *a, jpc_qmfb_coord_t xstart,
+  jpc_qmfb_coord_t ystart, int width, int height, int stride);
+static int jpc_ft_synthesize(jpc_fix_t *a, jpc_qmfb_coord_t xstart,
+  jpc_qmfb_coord_t ystart, int width, int height, int stride);
 
-static int jpc_ns_analyze(jpc_fix_t *a, int xstart, int ystart, int width, int height,
-  int stride);
-static int jpc_ns_synthesize(jpc_fix_t *a, int xstart, int ystart, int width,
-  int height, int stride);
+static int jpc_ns_analyze(jpc_fix_t *a, jpc_qmfb_coord_t xstart,
+  jpc_qmfb_coord_t ystart, int width, int height, int stride);
+static int jpc_ns_synthesize(jpc_fix_t *a, jpc_qmfb_coord_t xstart,
+  jpc_qmfb_coord_t ystart, int width, int height, int stride);
 
 static void jpc_ft_fwdlift_row(jpc_fix_t *a, unsigned numcols, bool parity);
 static void jpc_ft_fwdlift_colgrp(jpc_fix_t *a, unsigned numrows, unsigned stride,
@@ -1168,8 +1168,8 @@ static void jpc_ft_invlift_colres(jpc_fix_t *a, unsigned numrows, unsigned numco
 
 }
 
-int jpc_ft_analyze(jpc_fix_t *a, int xstart, int ystart, int width, int height,
-  int stride)
+int jpc_ft_analyze(jpc_fix_t *a, jpc_qmfb_coord_t xstart,
+  jpc_qmfb_coord_t ystart, int width, int height, int stride)
 {
 	jpc_fix_t localbuf[QMFB_SPLITJOINBUFSIZE];
 	unsigned bufsize;
@@ -1221,8 +1221,8 @@ int jpc_ft_analyze(jpc_fix_t *a, int xstart, int ystart, int width, int height,
 
 }
 
-int jpc_ft_synthesize(jpc_fix_t *a, int xstart, int ystart, int width, int height,
-  int stride)
+int jpc_ft_synthesize(jpc_fix_t *a, jpc_qmfb_coord_t xstart,
+  jpc_qmfb_coord_t ystart, int width, int height, int stride)
 {
 	jpc_fix_t localbuf[QMFB_SPLITJOINBUFSIZE];
 	unsigned bufsize;
@@ -2120,8 +2120,8 @@ static void jpc_ns_invlift_colres(jpc_fix_t *a, unsigned numrows, unsigned numco
 
 }
 
-int jpc_ns_analyze(jpc_fix_t *a, int xstart, int ystart, int width, int height,
-  int stride)
+int jpc_ns_analyze(jpc_fix_t *a, jpc_qmfb_coord_t xstart,
+  jpc_qmfb_coord_t ystart, int width, int height, int stride)
 {
 	jpc_fix_t localbuf[QMFB_SPLITJOINBUFSIZE];
 	unsigned bufsize;
@@ -2173,8 +2173,8 @@ int jpc_ns_analyze(jpc_fix_t *a, int xstart, int ystart, int width, int height,
 	return 0;
 }
 
-int jpc_ns_synthesize(jpc_fix_t *a, int xstart, int ystart, int width,
-  int height, int stride)
+int jpc_ns_synthesize(jpc_fix_t *a, jpc_qmfb_coord_t xstart,
+  jpc_qmfb_coord_t ystart, int width, int height, int stride)
 {
 	jpc_fix_t localbuf[QMFB_SPLITJOINBUFSIZE];
 	unsigned bufsize;

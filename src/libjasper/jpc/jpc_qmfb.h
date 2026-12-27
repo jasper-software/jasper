@@ -88,6 +88,13 @@
 * Types.
 \******************************************************************************/
 
+/*
+The type used for coordinates in the QMFB code.
+It must be able to represent any coordinate allowed by JPEG 2000 (i.e.,
+any integer from 0 to 2^32 - 1).
+*/
+typedef uint_fast32_t jpc_qmfb_coord_t;
+
 /******************************************************************************\
 * Functions.
 \******************************************************************************/
@@ -101,8 +108,10 @@ any particular platform.  Hopefully, it is not too unreasonable, however. */
 #endif
 
 typedef struct {
-	int (*analyze)(jpc_fix_t *, int, int, int, int, int);
-	int (*synthesize)(jpc_fix_t *, int, int, int, int, int);
+	int (*analyze)(jpc_fix_t *, jpc_qmfb_coord_t, jpc_qmfb_coord_t, int,
+	  int, int);
+	int (*synthesize)(jpc_fix_t *, jpc_qmfb_coord_t, jpc_qmfb_coord_t, int,
+	  int, int);
 	const double *lpenergywts;
 	const double *hpenergywts;
 } jpc_qmfb2d_t;

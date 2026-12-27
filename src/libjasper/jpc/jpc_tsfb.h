@@ -99,16 +99,23 @@ enum jpc_tsfb_orient {
 * Types.
 \******************************************************************************/
 
+/*
+The type used for coordinates in the TSFB code.
+Since the TSFB code passes coordinates to the QMFB code, this type must be
+the same as the type used for coordinates by the QMFB code.
+*/
+typedef jpc_qmfb_coord_t jpc_tsfb_coord_t;
+
 typedef struct {
-	int xstart;
-	int ystart;
-	int xend;
-	int yend;
+	jpc_tsfb_coord_t xstart;
+	jpc_tsfb_coord_t ystart;
+	jpc_tsfb_coord_t xend;
+	jpc_tsfb_coord_t yend;
 	enum jpc_tsfb_orient orient;
-	int locxstart;
-	int locystart;
-	int locxend;
-	int locyend;
+	jpc_tsfb_coord_t locxstart;
+	jpc_tsfb_coord_t locystart;
+	jpc_tsfb_coord_t locxend;
+	jpc_tsfb_coord_t locyend;
 	jpc_fix_t synenergywt;
 } jpc_tsfb_band_t;
 
@@ -134,8 +141,8 @@ int jpc_tsfb_analyze(jpc_tsfb_t *tsfb, jas_seq2d_t *x);
 int jpc_tsfb_synthesize(jpc_tsfb_t *tsfb, jas_seq2d_t *x);
 
 /* Get band information for a TSFB. */
-int jpc_tsfb_getbands(jpc_tsfb_t *tsfb, uint_fast32_t xstart,
-  uint_fast32_t ystart, uint_fast32_t xend, uint_fast32_t yend,
+int jpc_tsfb_getbands(jpc_tsfb_t *tsfb, jpc_tsfb_coord_t xstart,
+  jpc_tsfb_coord_t ystart, jpc_tsfb_coord_t xend, jpc_tsfb_coord_t yend,
   jpc_tsfb_band_t *bands);
 
 #endif

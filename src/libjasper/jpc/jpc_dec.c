@@ -1414,6 +1414,18 @@ static int jpc_dec_process_siz(jpc_dec_t *dec, jpc_ms_t *ms)
 	dec->tileyoff = siz->tileyoff;
 	dec->numcomps = siz->numcomps;
 
+#if defined(JAS_ENABLE_32BIT)
+	/*
+	In this configuration, sample coordinates are stored in only 32 bits
+	(as jas_matind_t), so they must be less than 2^31 - 1.
+	*/
+	if (siz->width >= INT_LEAST32_MAX || siz->height >= INT_LEAST32_MAX) {
+		jas_logerrorf(
+		  "image coordinates too large for this configuration\n");
+		return -1;
+	}
+#endif
+
 	if (!(dec->cp = jpc_dec_cp_create(dec->numcomps))) {
 		return -1;
 	}
