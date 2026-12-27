@@ -134,8 +134,24 @@ static void jpc_enc_dump(jpc_enc_t *enc);
 static void calcrdslopes(jpc_enc_cblk_t *cblk);
 static void dump_layeringinfo(jpc_enc_t *enc);
 static void jpc_quantize(jas_matrix_t *data, jpc_fix_t stepsize);
+
+/*
+Create an encoder that encodes the image image to the stream out using the
+encoder parameters cp.
+If this function succeeds, the encoder owns cp (i.e., cp is destroyed when
+the encoder is destroyed).  If this function fails, the caller retains
+ownership of cp.
+The caller always retains ownership of image and out.
+*/
 static jpc_enc_t *jpc_enc_create(jpc_enc_cp_t *cp, jas_stream_t *out, jas_image_t *image);
+
+/*
+Destroy the encoder enc and the objects that it owns (including the encoder
+parameters passed to jpc_enc_create).
+The image and stream passed to jpc_enc_create are not destroyed.
+*/
 static void jpc_enc_destroy(jpc_enc_t *enc);
+
 static int jpc_enc_encodemainhdr(jpc_enc_t *enc);
 static int jpc_enc_encodemainbody(jpc_enc_t *enc);
 static int jpc_enc_encodetiledata(jpc_enc_t *enc);
@@ -973,7 +989,10 @@ jpc_enc_t *jpc_enc_create(jpc_enc_cp_t *cp, jas_stream_t *out, jas_image_t *imag
 error:
 
 	if (enc) {
-		/* The caller retains ownership of cp if this function fails. */
+		/*
+		Not destroying cp is not a leak.  It is required by the interface of
+		this function (see its declaration).
+		*/
 		enc->cp = 0;
 		jpc_enc_destroy(enc);
 	}
@@ -982,9 +1001,10 @@ error:
 
 void jpc_enc_destroy(jpc_enc_t *enc)
 {
-	/* The image object (i.e., enc->image) and output stream object
-	(i.e., enc->out) are created outside of the encoder.
-	Therefore, they must not be destroyed here. */
+	/*
+	Not destroying enc->image and enc->out is not a leak.  It is required by
+	the interface of this function (see its declaration).
+	*/
 
 	if (enc->curtile) {
 		jpc_enc_tile_destroy(enc->curtile);

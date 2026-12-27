@@ -432,7 +432,11 @@ typedef struct {
 	/* The number of step sizes. */
 	int numstepsizes;
 
-	/* The step sizes. */
+	/*
+	The step sizes.
+	The marker segment owns this array (i.e., if this pointer is not null,
+	the array is freed when the marker segment is destroyed).
+	*/
 	uint_fast16_t *stepsizes;
 
 	/* The number of guard bits. */
