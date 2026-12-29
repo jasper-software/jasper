@@ -20,7 +20,7 @@ set(JAS_VERSION_PATCH 1)
 # The shared library version was set to 8.0.0 for JasPer version 4.3.0.
 set(JAS_SO_VERSION 8)
 set(JAS_SO_MINOR 0)
-set(JAS_SO_RELEASE 0)
+set(JAS_SO_RELEASE 1)
 
 # Guidelines for Updating the Shared Library Versioning Information
 # =================================================================
