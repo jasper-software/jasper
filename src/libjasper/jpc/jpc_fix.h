@@ -155,19 +155,25 @@ static inline jpc_fix_t jpc_fix_sub(jpc_fix_t x, jpc_fix_t y)
 }
 
 JAS_ATTRIBUTE_CONST
-static inline jpc_fix_t jpc_fix_mul(jpc_fix_big_t x, jpc_fix_big_t y)
+static inline jpc_fix_t jpc_fix_mul(jpc_fix_t x, jpc_fix_t y)
 {
 	return JAS_FIX_MUL(jpc_fix_t, JPC_FIX_FRACBITS, jpc_fix_big_t, x, y);
 }
 
+#if 0
+/*
+The following function is not currently used, but it is retained in case
+it might be helpful.
+*/
 JAS_ATTRIBUTE_CONST
-static inline jpc_fix_big_t jpc_fix_mulbyint(jpc_fix_big_t x, int y)
+static inline jpc_fix_t jpc_fix_mulbyint(jpc_fix_t x, int y)
 {
-	return JAS_FIX_MUL(jpc_fix_t, JPC_FIX_FRACBITS, jpc_fix_big_t, x, y);
+	return JAS_FIX_MULBYINT(jpc_fix_t, JPC_FIX_FRACBITS, x, y);
 }
+#endif
 
 JAS_ATTRIBUTE_CONST
-static inline jpc_fix_t jpc_fix_div(jpc_fix_big_t x, jpc_fix_t y)
+static inline jpc_fix_t jpc_fix_div(jpc_fix_t x, jpc_fix_t y)
 {
 	return JAS_FIX_DIV(jpc_fix_t, JPC_FIX_FRACBITS, jpc_fix_big_t, x, y);
 }
