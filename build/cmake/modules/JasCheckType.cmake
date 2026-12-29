@@ -27,9 +27,9 @@ function(jas_check_type name valid_out)
 	endif()
 
 	if(HAVE_jas_check_type_name_result)
-		set(${valid} TRUE)
+		set(valid TRUE)
 	else()
-		set(${valid} FALSE)
+		set(valid FALSE)
 	endif()
 
 	set(${valid_out} ${valid} CACHE INTERNAL "is_valid ${name}")
