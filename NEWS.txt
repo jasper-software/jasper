@@ -1,3 +1,16 @@
+4.3.1 (2026-12-29)
+==================
+
+- Fixed a bug in the CMake build that prevented the JAS_HAVE_INT128_T
+  macro (and the other JAS_HAVE_* macros for types) from ever being
+  defined in jas_config.h (#454).  As a result, 128-bit intermediate
+  results were never used for fixed-point multiplication in the JPC
+  codec, which could cause integer overflow (e.g., when decoding a
+  lossy code stream with a high-precision component).  On platforms
+  that have a 128-bit integer type (e.g., 64-bit platforms with GCC or
+  Clang), these intermediate results are now used, and the jas_fix_big_t
+  type is now __int128_t.
+
 4.3.0 (2026-12-27)
 ==================
 
